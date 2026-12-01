@@ -41,9 +41,6 @@ guidelines. No code is derived from j60870 or any other GPL implementation.
 
 **F1.4 System / parameter / file types (70, 100–107, 110–113, 120–127)**
 
-> Implementation note: file types 120–127 currently round-trip as an opaque
-> payload after the IOA (byte-exact, but not field-typed). Field-level access is
-> deferred; see the open question at the end of this document.
 - Input → behaviour → output: end of initialization, station/group interrogation, counter interrogation, read, clock sync, test, reset process, delay acquisition, parameters, file transfer.
 - Acceptance: given an F_FR_NA_1 + F_SG_NA_1 sequence, when encoded then decoded, then name/section/checksum/segment fields round-trip exactly.
 - Depends on: F1.1. Non-happy: file payload above the frame limit → error that states segmentation is required.
@@ -270,7 +267,7 @@ and compared against a stored baseline.
 
 **F12.1 Codec micro-benchmarks**
 - Input → behaviour → output: per-type `Encode`/`Decode`, APCI and FT1.2 frame codecs, checksum, CP56Time2a — reported as ns/op and allocs/op.
-- Acceptance: `go test -bench` covers every hot path; `-benchmem` shows 0 allocs for ASDU encoding, for `DecodeInto` with a reused buffer, and for frame codecs; the convenience `Decode` path allocates at most one header per information object (interface boxing); results are recorded in `bench/BASELINE.md`.
+- Acceptance: `go test -bench` covers every hot path; `-benchmem` shows 0 allocs for ASDU encoding and for `DecodeArena` with a reserved arena, and for frame codecs; the convenience `Decode` path allocates at most one header per information object (interface boxing); results are recorded in `docs/design/performance-baseline.md`.
 - Depends on: F1.*, F3.1, F4.1. Non-happy: benchmarks that regress silently (must be in the CI comparison list).
 
 **F12.2 End-to-end throughput, latency and memory**
@@ -347,7 +344,7 @@ status: experimental / WIP
 
 CI gates: `go vet`, `golangci-lint`, `go test -race ./...`, core package coverage ≥ 80%,
 short fuzz run, `goleak`, examples smoke (T7), nightly `make bench` with `benchstat`
-comparison against `bench/BASELINE.md`.
+comparison against `docs/design/performance-baseline.md`.
 
 Test infrastructure (implementation mechanics, not features): `internal/sim`
 (in-process master/outstation, controllable clock, scripted scenarios),
@@ -399,7 +396,7 @@ Test infrastructure (implementation mechanics, not features): `internal/sim`
 | F9.4 | CLI (opt.) | `cmd/iec104ctl`, `cmd/iec101ctl` | T7 | TBD |
 | F12.1 | N/A | `bench/codec_test.go` | T13 | TBD |
 | F12.2 | N/A | `bench/e2e_test.go` | T13 | TBD |
-| F12.3 | N/A | `bench/BASELINE.md`, CI job | T13 | TBD |
+| F12.3 | N/A | `docs/design/performance-baseline.md`, CI job | T13 | TBD |
 | F10.1 | CLI | `station/redundancy` | T11 | TBD |
 | F10.2 | CLI | `station/redundancy` | T11 | TBD |
 | F10.3 | N/A | `apci/conn.go` | T11, T4 | TBD |

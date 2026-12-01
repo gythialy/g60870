@@ -215,9 +215,81 @@ type ParameterActivation struct {
 	QPA uint8
 }
 
-// File carries the io a and the opaque payload of the file transfer types
-// 120-127. The payload is preserved byte for byte; field-level access is not
-// modelled yet.
+// FileReady is F_FR_NA_1: a named file is ready for transfer.
+type FileReady struct {
+	IOA uint32
+	NOF uint8  // name of file
+	LOF uint32 // length of file in octets, 24 bits on the wire
+	FRQ uint8  // qualifier of file ready
+}
+
+// FileSectionReady is F_SR_NA_1: a named section of a file is ready.
+type FileSectionReady struct {
+	IOA uint32
+	NOF uint8  // name of file
+	NOS uint8  // name of section
+	LOS uint32 // length of section in octets, 24 bits on the wire
+	SRQ uint8  // qualifier of section ready
+}
+
+// FileCall is F_SC_NA_1: call the directory, select a file or call a file or
+// section.
+type FileCall struct {
+	IOA uint32
+	NOF uint8 // name of file
+	NOS uint8 // name of section
+	SCQ uint8 // qualifier of file or section call
+}
+
+// FileLastSection is F_LS_NA_1: the last section or the last segment of a file.
+type FileLastSection struct {
+	IOA uint32
+	NOF uint8 // name of file
+	NOS uint8 // name of section
+	LSQ uint8 // qualifier of last section or segment
+	CHS uint8 // checksum
+}
+
+// FileAck is F_AF_NA_1: acknowledgement of a file or a section.
+type FileAck struct {
+	IOA uint32
+	NOF uint8 // name of file
+	NOS uint8 // name of section
+	AFQ uint8 // qualifier of acknowledgement
+}
+
+// FileSegment is F_SG_NA_1: one segment of a file section. LOS travels as
+// given: it is not derived from len(Data) on either side.
+type FileSegment struct {
+	IOA  uint32
+	NOF  uint8  // name of file
+	NOS  uint8  // name of section
+	LOS  uint32 // length of section in octets, 24 bits on the wire
+	Data []byte // segment payload, carried verbatim
+}
+
+// FileDirectory is F_DR_TA_1: the directory of a file transfer, optionally
+// followed by a segment payload.
+type FileDirectory struct {
+	IOA  uint32
+	NOF  uint8  // name of file
+	LOF  uint32 // length of file in octets, 24 bits on the wire
+	FRQ  uint8  // qualifier of file ready
+	Data []byte // directory or segment payload, carried verbatim
+}
+
+// FileQueryLog is F_SC_NB_1: a query-log request that names a file.
+type FileQueryLog struct {
+	IOA uint32
+	NOF uint8 // name of file
+}
+
+// File is the opaque payload of the file transfer types 120-127, which used to
+// be decoded as one unparsed blob.
+//
+// Deprecated: the file types decode to FileReady, FileSectionReady, FileCall,
+// FileLastSection, FileAck, FileSegment, FileDirectory and FileQueryLog. File
+// stays only for encoding: a *File writes its bytes after the IOA verbatim.
 type File struct {
 	IOA  uint32
 	Data []byte
@@ -321,6 +393,30 @@ func (o *Parameter) Addr() uint32 { return o.IOA }
 func (o *ParameterActivation) Addr() uint32 { return o.IOA }
 
 // Addr implements Object.
+func (o *FileReady) Addr() uint32 { return o.IOA }
+
+// Addr implements Object.
+func (o *FileSectionReady) Addr() uint32 { return o.IOA }
+
+// Addr implements Object.
+func (o *FileCall) Addr() uint32 { return o.IOA }
+
+// Addr implements Object.
+func (o *FileLastSection) Addr() uint32 { return o.IOA }
+
+// Addr implements Object.
+func (o *FileAck) Addr() uint32 { return o.IOA }
+
+// Addr implements Object.
+func (o *FileSegment) Addr() uint32 { return o.IOA }
+
+// Addr implements Object.
+func (o *FileDirectory) Addr() uint32 { return o.IOA }
+
+// Addr implements Object.
+func (o *FileQueryLog) Addr() uint32 { return o.IOA }
+
+// Addr implements Object.
 func (o *File) Addr() uint32 { return o.IOA }
 
 // Addr implements Object.
@@ -352,6 +448,14 @@ func (*DelayAcquisition) object()     {}
 func (*TestWithTime) object()         {}
 func (*Parameter) object()            {}
 func (*ParameterActivation) object()  {}
+func (*FileReady) object()            {}
+func (*FileSectionReady) object()     {}
+func (*FileCall) object()             {}
+func (*FileLastSection) object()      {}
+func (*FileAck) object()              {}
+func (*FileSegment) object()          {}
+func (*FileDirectory) object()        {}
+func (*FileQueryLog) object()         {}
 func (*File) object()                 {}
 func (*Raw) object()                  {}
 

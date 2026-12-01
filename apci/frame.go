@@ -237,6 +237,7 @@ func Parse(b []byte) (Frame, int, error) {
 type Reader struct {
 	br    *bufio.Reader
 	buf   [MaxFrame]byte
+	n     int // octets of the last frame held in buf
 	skips uint64
 }
 
@@ -248,6 +249,7 @@ func NewReader(r io.Reader) *Reader {
 // Read returns the next frame. The ASDU of an I frame aliases an internal buffer
 // and is valid only until the next call.
 func (r *Reader) Read() (Frame, error) {
+	r.n = 0
 	for {
 		b, err := r.br.ReadByte()
 		if err != nil {
@@ -270,9 +272,16 @@ func (r *Reader) Read() (Frame, error) {
 	if _, err := io.ReadFull(r.br, r.buf[2:n]); err != nil {
 		return Frame{}, truncated(err)
 	}
+	r.n = n
 	f, _, err := Parse(r.buf[:n])
 	return f, err
 }
+
+// Raw returns the wire octets of the frame the last Read consumed, including a
+// frame that was read whole but rejected by Parse. It is empty when the stream
+// ended or broke inside a frame, and it aliases the reader buffer, so it is
+// valid only until the next Read.
+func (r *Reader) Raw() []byte { return r.buf[:r.n] }
 
 // Skips reports how many bytes were discarded while resynchronising. The reader
 // goroutine of a session owns the counter and folds it into link.Stats.Resync.

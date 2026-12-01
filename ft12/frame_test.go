@@ -239,39 +239,9 @@ func TestMaxFrameLen(t *testing.T) {
 	}
 }
 
-// TestCtrlBits freezes the control field mapping. The expected values follow
-// the guideline table in docs/design/architecture.md §8.2 (bit 8 down to bit 1:
-// RES, PRM, FCB/ACD, FCV/DFC, function code) and must be re-checked against
-// IEC 60870-5-2 §6.1.2 if they ever change.
-func TestCtrlBits(t *testing.T) {
-	tests := []struct {
-		name string
-		ctrl Ctrl
-		want byte
-	}{
-		{"primary reset", PrimaryCtrl(FuncResetLink, false, false), 0x40},
-		{"primary send/confirm fcb0 fcv1", PrimaryCtrl(FuncSendConfirm, false, true), 0x53},
-		{"primary send/confirm fcb1 fcv1", PrimaryCtrl(FuncSendConfirm, true, true), 0x73},
-		{"primary send/no reply", PrimaryCtrl(FuncSendNoReply, false, false), 0x44},
-		{"primary request class 1", PrimaryCtrl(FuncRequestClass1, false, false), 0x4A},
-		{"primary request class 2", PrimaryCtrl(FuncRequestClass2, false, false), 0x4B},
-		{"primary request status", PrimaryCtrl(FuncRequestStatus, false, false), 0x49},
-		{"secondary ack", SecondaryCtrl(FuncAck, false, false), 0x00},
-		{"secondary ack acd", SecondaryCtrl(FuncAck, true, false), 0x20},
-		{"secondary ack dfc", SecondaryCtrl(FuncAck, false, true), 0x10},
-		{"secondary no data", SecondaryCtrl(FuncNoData, false, false), 0x09},
-		{"secondary data acd", SecondaryCtrl(FuncData, true, false), 0x28},
-		{"secondary status", SecondaryCtrl(FuncStatus, false, false), 0x0B},
-		{"secondary nack", SecondaryCtrl(FuncNack, false, false), 0x01},
-	}
-	for _, tc := range tests {
-		t.Run(tc.name, func(t *testing.T) {
-			if byte(tc.ctrl) != tc.want {
-				t.Fatalf("%v = %#02x, want %#02x", tc.ctrl, byte(tc.ctrl), tc.want)
-			}
-		})
-	}
-}
+// The control field mapping is frozen by the golden table in control_test.go
+// (TestCtrlGoldenPrimary, TestCtrlGoldenSecondary); this file only checks the
+// accessors and the function-code values.
 
 func TestCtrlAccessors(t *testing.T) {
 	c := PrimaryCtrl(FuncRequestClass2, true, true)

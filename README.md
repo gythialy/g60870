@@ -3,6 +3,9 @@
 > **⚠️ Experimental — work in progress.**
 > There is no usable release yet. The API will change without notice, and nothing here
 > should be connected to a production SCADA system.
+>
+> **Status:** pre-release, heading for v0.1.0 — what is in it, what changed and what is
+> still missing is listed in [CHANGELOG.md](CHANGELOG.md).
 
 A pure-Go implementation of the IEC 60870-5-101 and IEC 60870-5-104 telecontrol
 protocols, for both controlling stations (master) and controlled stations (outstation).

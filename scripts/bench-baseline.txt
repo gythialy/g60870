@@ -1,0 +1,141 @@
+# bench-gate: goos=darwin goarch=arm64 cpus=18 cpu=Apple M5 Pro
+# recorded by scripts/bench-gate.sh with -benchtime=200x -count=5; names are
+# normalized (the -GOMAXPROCS suffix is stripped) so benchstat compares them
+# on any machine. Re-record with: scripts/bench-gate.sh --write-baseline
+goos: darwin
+goarch: arm64
+pkg: github.com/gythialy/go60870/iec
+cpu: Apple M5 Pro
+BenchmarkAppendTo/single         	     200	       215.6 ns/op	       0 B/op	       0 allocs/op
+BenchmarkAppendTo/single         	     200	        16.04 ns/op	       0 B/op	       0 allocs/op
+BenchmarkAppendTo/single         	     200	        19.38 ns/op	       0 B/op	       0 allocs/op
+BenchmarkAppendTo/single         	     200	        18.75 ns/op	       0 B/op	       0 allocs/op
+BenchmarkAppendTo/single         	     200	        18.96 ns/op	       0 B/op	       0 allocs/op
+BenchmarkAppendTo/127-sq         	     200	       651.2 ns/op	       0 B/op	       0 allocs/op
+BenchmarkAppendTo/127-sq         	     200	       639.8 ns/op	       0 B/op	       0 allocs/op
+BenchmarkAppendTo/127-sq         	     200	       677.9 ns/op	       0 B/op	       0 allocs/op
+BenchmarkAppendTo/127-sq         	     200	       629.2 ns/op	       0 B/op	       0 allocs/op
+BenchmarkAppendTo/127-sq         	     200	       673.1 ns/op	       0 B/op	       0 allocs/op
+BenchmarkAppendTo/127            	     200	       664.6 ns/op	       0 B/op	       0 allocs/op
+BenchmarkAppendTo/127            	     200	       589.0 ns/op	       0 B/op	       0 allocs/op
+BenchmarkAppendTo/127            	     200	       630.8 ns/op	       0 B/op	       0 allocs/op
+BenchmarkAppendTo/127            	     200	       616.5 ns/op	       0 B/op	       0 allocs/op
+BenchmarkAppendTo/127            	     200	       586.2 ns/op	       0 B/op	       0 allocs/op
+BenchmarkEncode/single           	     200	       109.0 ns/op	     256 B/op	       1 allocs/op
+BenchmarkEncode/single           	     200	       122.1 ns/op	     256 B/op	       1 allocs/op
+BenchmarkEncode/single           	     200	       123.1 ns/op	     256 B/op	       1 allocs/op
+BenchmarkEncode/single           	     200	       121.5 ns/op	     256 B/op	       1 allocs/op
+BenchmarkEncode/single           	     200	        75.00 ns/op	     256 B/op	       1 allocs/op
+BenchmarkEncode/127-sq           	     200	       671.0 ns/op	     256 B/op	       1 allocs/op
+BenchmarkEncode/127-sq           	     200	       653.1 ns/op	     256 B/op	       1 allocs/op
+BenchmarkEncode/127-sq           	     200	       722.5 ns/op	     256 B/op	       1 allocs/op
+BenchmarkEncode/127-sq           	     200	       681.7 ns/op	     256 B/op	       1 allocs/op
+BenchmarkEncode/127-sq           	     200	       716.5 ns/op	     256 B/op	       1 allocs/op
+BenchmarkEncode/127              	     200	       843.5 ns/op	    1664 B/op	       3 allocs/op
+BenchmarkEncode/127              	     200	       755.0 ns/op	    1664 B/op	       3 allocs/op
+BenchmarkEncode/127              	     200	       721.5 ns/op	    1664 B/op	       3 allocs/op
+BenchmarkEncode/127              	     200	       737.7 ns/op	    1664 B/op	       3 allocs/op
+BenchmarkEncode/127              	     200	       793.3 ns/op	    1664 B/op	       3 allocs/op
+BenchmarkDecodeInto/single       	     200	        65.83 ns/op	      24 B/op	       1 allocs/op
+BenchmarkDecodeInto/single       	     200	        45.21 ns/op	      24 B/op	       1 allocs/op
+BenchmarkDecodeInto/single       	     200	        50.41 ns/op	      24 B/op	       1 allocs/op
+BenchmarkDecodeInto/single       	     200	        41.66 ns/op	      24 B/op	       1 allocs/op
+BenchmarkDecodeInto/single       	     200	        53.55 ns/op	      24 B/op	       1 allocs/op
+BenchmarkDecodeInto/127-sq       	     200	      1570 ns/op	    3048 B/op	     127 allocs/op
+BenchmarkDecodeInto/127-sq       	     200	      1473 ns/op	    3048 B/op	     127 allocs/op
+BenchmarkDecodeInto/127-sq       	     200	      1449 ns/op	    3048 B/op	     127 allocs/op
+BenchmarkDecodeInto/127-sq       	     200	      1481 ns/op	    3048 B/op	     127 allocs/op
+BenchmarkDecodeInto/127-sq       	     200	      1824 ns/op	    3048 B/op	     127 allocs/op
+BenchmarkDecodeInto/127          	     200	      1734 ns/op	    3048 B/op	     127 allocs/op
+BenchmarkDecodeInto/127          	     200	      1735 ns/op	    3048 B/op	     127 allocs/op
+BenchmarkDecodeInto/127          	     200	      1873 ns/op	    3048 B/op	     127 allocs/op
+BenchmarkDecodeInto/127          	     200	      2009 ns/op	    3048 B/op	     127 allocs/op
+BenchmarkDecodeInto/127          	     200	      2030 ns/op	    3048 B/op	     127 allocs/op
+BenchmarkDecodeArena/single      	     200	        48.12 ns/op	       0 B/op	       0 allocs/op
+BenchmarkDecodeArena/single      	     200	        51.45 ns/op	       0 B/op	       0 allocs/op
+BenchmarkDecodeArena/single      	     200	        52.91 ns/op	       0 B/op	       0 allocs/op
+BenchmarkDecodeArena/single      	     200	        46.88 ns/op	       0 B/op	       0 allocs/op
+BenchmarkDecodeArena/single      	     200	        39.80 ns/op	       0 B/op	       0 allocs/op
+BenchmarkDecodeArena/single-sq   	     200	        47.30 ns/op	       0 B/op	       0 allocs/op
+BenchmarkDecodeArena/single-sq   	     200	        42.09 ns/op	       0 B/op	       0 allocs/op
+BenchmarkDecodeArena/single-sq   	     200	        37.29 ns/op	       0 B/op	       0 allocs/op
+BenchmarkDecodeArena/single-sq   	     200	        45.84 ns/op	       0 B/op	       0 allocs/op
+BenchmarkDecodeArena/single-sq   	     200	        46.67 ns/op	       0 B/op	       0 allocs/op
+BenchmarkDecodeArena/127-sq      	     200	       933.3 ns/op	      15 B/op	       0 allocs/op
+BenchmarkDecodeArena/127-sq      	     200	       896.7 ns/op	       0 B/op	       0 allocs/op
+BenchmarkDecodeArena/127-sq      	     200	       789.6 ns/op	       0 B/op	       0 allocs/op
+BenchmarkDecodeArena/127-sq      	     200	       791.9 ns/op	       0 B/op	       0 allocs/op
+BenchmarkDecodeArena/127-sq      	     200	       849.6 ns/op	       0 B/op	       0 allocs/op
+BenchmarkDecodeArena/127         	     200	      1212 ns/op	      15 B/op	       0 allocs/op
+BenchmarkDecodeArena/127         	     200	      1146 ns/op	       0 B/op	       0 allocs/op
+BenchmarkDecodeArena/127         	     200	      1264 ns/op	       0 B/op	       0 allocs/op
+BenchmarkDecodeArena/127         	     200	      1065 ns/op	       0 B/op	       0 allocs/op
+BenchmarkDecodeArena/127         	     200	      1076 ns/op	       0 B/op	       0 allocs/op
+BenchmarkDecode/single           	     200	        79.38 ns/op	      40 B/op	       2 allocs/op
+BenchmarkDecode/single           	     200	        82.50 ns/op	      40 B/op	       2 allocs/op
+BenchmarkDecode/single           	     200	        58.34 ns/op	      40 B/op	       2 allocs/op
+BenchmarkDecode/single           	     200	        55.62 ns/op	      40 B/op	       2 allocs/op
+BenchmarkDecode/single           	     200	        65.42 ns/op	      40 B/op	       2 allocs/op
+BenchmarkDecode/127-sq           	     200	      1510 ns/op	    5096 B/op	     128 allocs/op
+BenchmarkDecode/127-sq           	     200	      1432 ns/op	    5096 B/op	     128 allocs/op
+BenchmarkDecode/127-sq           	     200	      1366 ns/op	    5096 B/op	     128 allocs/op
+BenchmarkDecode/127-sq           	     200	      1376 ns/op	    5096 B/op	     128 allocs/op
+BenchmarkDecode/127-sq           	     200	      1607 ns/op	    5096 B/op	     128 allocs/op
+BenchmarkDecode/127              	     200	      1929 ns/op	    5096 B/op	     128 allocs/op
+BenchmarkDecode/127              	     200	      1719 ns/op	    5096 B/op	     128 allocs/op
+BenchmarkDecode/127              	     200	      1901 ns/op	    5096 B/op	     128 allocs/op
+BenchmarkDecode/127              	     200	      1938 ns/op	    5096 B/op	     128 allocs/op
+BenchmarkDecode/127              	     200	      1920 ns/op	    5096 B/op	     128 allocs/op
+PASS
+ok  	github.com/gythialy/go60870/iec	0.158s
+goos: darwin
+goarch: arm64
+pkg: github.com/gythialy/go60870/apci
+cpu: Apple M5 Pro
+BenchmarkParse/I     	     200	         8.125 ns/op	       0 B/op	       0 allocs/op
+BenchmarkParse/I     	     200	         7.500 ns/op	       0 B/op	       0 allocs/op
+BenchmarkParse/I     	     200	         7.290 ns/op	       0 B/op	       0 allocs/op
+BenchmarkParse/I     	     200	         5.210 ns/op	       0 B/op	       0 allocs/op
+BenchmarkParse/I     	     200	         6.665 ns/op	       0 B/op	       0 allocs/op
+BenchmarkParse/S     	     200	         6.460 ns/op	       0 B/op	       0 allocs/op
+BenchmarkParse/S     	     200	         6.670 ns/op	       0 B/op	       0 allocs/op
+BenchmarkParse/S     	     200	         5.625 ns/op	       0 B/op	       0 allocs/op
+BenchmarkParse/S     	     200	         5.835 ns/op	       0 B/op	       0 allocs/op
+BenchmarkParse/S     	     200	         5.830 ns/op	       0 B/op	       0 allocs/op
+BenchmarkParse/U     	     200	         5.205 ns/op	       0 B/op	       0 allocs/op
+BenchmarkParse/U     	     200	         6.250 ns/op	       0 B/op	       0 allocs/op
+BenchmarkParse/U     	     200	         6.045 ns/op	       0 B/op	       0 allocs/op
+BenchmarkParse/U     	     200	         4.375 ns/op	       0 B/op	       0 allocs/op
+BenchmarkParse/U     	     200	         5.625 ns/op	       0 B/op	       0 allocs/op
+BenchmarkAppendTo/I  	     200	         7.085 ns/op	       0 B/op	       0 allocs/op
+BenchmarkAppendTo/I  	     200	         6.250 ns/op	       0 B/op	       0 allocs/op
+BenchmarkAppendTo/I  	     200	        11.25 ns/op	       0 B/op	       0 allocs/op
+BenchmarkAppendTo/I  	     200	         6.250 ns/op	       0 B/op	       0 allocs/op
+BenchmarkAppendTo/I  	     200	         7.080 ns/op	       0 B/op	       0 allocs/op
+BenchmarkAppendTo/S  	     200	         5.000 ns/op	       0 B/op	       0 allocs/op
+BenchmarkAppendTo/S  	     200	         3.750 ns/op	       0 B/op	       0 allocs/op
+BenchmarkAppendTo/S  	     200	         4.375 ns/op	       0 B/op	       0 allocs/op
+BenchmarkAppendTo/S  	     200	         4.585 ns/op	       0 B/op	       0 allocs/op
+BenchmarkAppendTo/S  	     200	         3.540 ns/op	       0 B/op	       0 allocs/op
+BenchmarkAppendTo/U  	     200	         4.795 ns/op	       0 B/op	       0 allocs/op
+BenchmarkAppendTo/U  	     200	         4.375 ns/op	       0 B/op	       0 allocs/op
+BenchmarkAppendTo/U  	     200	         4.375 ns/op	       0 B/op	       0 allocs/op
+BenchmarkAppendTo/U  	     200	         3.750 ns/op	       0 B/op	       0 allocs/op
+BenchmarkAppendTo/U  	     200	         4.585 ns/op	       0 B/op	       0 allocs/op
+BenchmarkEncode/I    	     200	        75.83 ns/op	     256 B/op	       1 allocs/op
+BenchmarkEncode/I    	     200	        73.33 ns/op	     256 B/op	       1 allocs/op
+BenchmarkEncode/I    	     200	       126.5 ns/op	     256 B/op	       1 allocs/op
+BenchmarkEncode/I    	     200	        81.04 ns/op	     256 B/op	       1 allocs/op
+BenchmarkEncode/I    	     200	        93.75 ns/op	     256 B/op	       1 allocs/op
+BenchmarkEncode/S    	     200	        97.71 ns/op	     256 B/op	       1 allocs/op
+BenchmarkEncode/S    	     200	        75.42 ns/op	     256 B/op	       1 allocs/op
+BenchmarkEncode/S    	     200	        81.04 ns/op	     256 B/op	       1 allocs/op
+BenchmarkEncode/S    	     200	        71.46 ns/op	     256 B/op	       1 allocs/op
+BenchmarkEncode/S    	     200	        77.30 ns/op	     256 B/op	       1 allocs/op
+BenchmarkEncode/U    	     200	        65.62 ns/op	     256 B/op	       1 allocs/op
+BenchmarkEncode/U    	     200	        83.33 ns/op	     256 B/op	       1 allocs/op
+BenchmarkEncode/U    	     200	        71.67 ns/op	     256 B/op	       1 allocs/op
+BenchmarkEncode/U    	     200	        80.83 ns/op	     256 B/op	       1 allocs/op
+BenchmarkEncode/U    	     200	        79.17 ns/op	     256 B/op	       1 allocs/op
+PASS
+ok  	github.com/gythialy/go60870/apci	0.168s

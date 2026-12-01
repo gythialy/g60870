@@ -89,12 +89,31 @@ func (a *ASDU) AppendTo(dst []byte, fl FieldLengths) ([]byte, error) {
 
 // Decode parses one ASDU from b.
 func Decode(b []byte, fl FieldLengths) (*ASDU, error) {
-	return DecodeInto(&ASDU{}, nil, b, fl)
+	// DecodeArena directly, not through DecodeInto: the one-line wrapper inlines
+	// here, and the &ASDU{} above then lands in a frame DecodeArena cannot see
+	// through, so it escapes (+1 alloc, +48 B per call).
+	return DecodeArena(&ASDU{}, nil, nil, b, fl)
 }
 
 // DecodeInto parses into dst and reuses buf for the object slice when it has
-// enough capacity.
+// enough capacity. It is the allocating convenience path: every object is boxed
+// on the heap. Use DecodeArena with a reserved arena to decode without
+// allocating.
 func DecodeInto(dst *ASDU, buf []Object, b []byte, fl FieldLengths) (*ASDU, error) {
+	return DecodeArena(dst, buf, nil, b, fl)
+}
+
+// DecodeArena parses one ASDU and takes the information objects from ar, so a
+// caller that keeps an arena between frames decodes without touching the heap.
+// The result has the shape DecodeInto returns, and buf is reused for the object
+// slice the same way.
+//
+// The objects point into ar and the slice into buf: keep both alive, and do not
+// decode into the arena again, while the ASDU is in use. Interesting corners
+// still allocate — a Raw or segment payload is copied out of the frame buffer,
+// and an extension type decoded through its codec allocates whatever the codec
+// allocates.
+func DecodeArena(dst *ASDU, buf []Object, ar *Arena, b []byte, fl FieldLengths) (*ASDU, error) {
 	if err := fl.Validate(); err != nil {
 		return nil, err
 	}
@@ -124,6 +143,10 @@ func DecodeInto(dst *ASDU, buf []Object, b []byte, fl FieldLengths) (*ASDU, erro
 		return nil, fmt.Errorf("%w: command type %s declares n=%d sq=%v", ErrNotPermitted, t, n, sq)
 	}
 
+	// Reserve before the first object is handed out: a growing slice would move
+	// the objects returned so far.
+	ar.Reserve(t, n)
+
 	objects := buf[:0]
 	if cap(objects) < n {
 		objects = make([]Object, 0, n)
@@ -134,17 +157,25 @@ func DecodeInto(dst *ASDU, buf []Object, b []byte, fl FieldLengths) (*ASDU, erro
 		addr := readIOA(d, fl.IOA)
 		rest := make([]byte, d.Remaining())
 		copy(rest, d.Bytes(d.Remaining()))
-		objects = append(objects, &Raw{IOA: addr, Type: t, Data: rest})
+		objects = append(objects, ar.putRaw(Raw{IOA: addr, Type: t, Data: rest}))
 	case t.Category() == CatFile:
+		// A file ASDU carries exactly one information object; a segment payload
+		// runs to the end of the frame.
 		addr := readIOA(d, fl.IOA)
-		rest := make([]byte, d.Remaining())
-		copy(rest, d.Bytes(d.Remaining()))
-		objects = append(objects, &File{IOA: addr, Data: rest})
+		o, err := decodeValue(d, t, addr, ar)
+		if err != nil {
+			return nil, err
+		}
+		if d.Err() == nil && fixedFileElement(t) && d.Remaining() > 0 {
+			return nil, &ProtocolError{Layer: "asdu", Fault: "bad length", Type: t,
+				Detail: fmt.Sprintf("%d octets left after the element", d.Remaining())}
+		}
+		objects = append(objects, o)
 	case sq:
 		if n > 0 {
 			base := readIOA(d, fl.IOA)
 			for i := 0; i < n; i++ {
-				o, err := decodeValue(d, t, base+uint32(i))
+				o, err := decodeValue(d, t, base+uint32(i), ar)
 				if err != nil {
 					return nil, err
 				}
@@ -154,7 +185,7 @@ func DecodeInto(dst *ASDU, buf []Object, b []byte, fl FieldLengths) (*ASDU, erro
 	default:
 		for i := 0; i < n; i++ {
 			addr := readIOA(d, fl.IOA)
-			o, err := decodeValue(d, t, addr)
+			o, err := decodeValue(d, t, addr, ar)
 			if err != nil {
 				return nil, err
 			}
@@ -191,181 +222,243 @@ func writeIOA(e *Encoder, v uint32, n int) {
 	}
 }
 
-func decodeValue(d *Decoder, t TypeID, addr uint32) (Object, error) {
+func decodeValue(d *Decoder, t TypeID, addr uint32, ar *Arena) (Object, error) {
 	switch t {
 	case MSPNA1:
-		return &SinglePoint{IOA: addr, Val: d.U8()&0x01 != 0, Q: QualityFrom(d.b[d.i-1])}, nil
+		siq := d.U8()
+		return ar.putSingle(SinglePoint{IOA: addr, Val: siq&0x01 != 0, Q: QualityFrom(siq)}), nil
 	case MSPTA1:
 		siq := d.U8()
-		return &SinglePoint{IOA: addr, Val: siq&0x01 != 0, Q: QualityFrom(siq), T: decodeCP24ToT(d)}, nil
+		return ar.putSingle(SinglePoint{IOA: addr, Val: siq&0x01 != 0, Q: QualityFrom(siq), T: decodeCP24ToT(d)}), nil
 	case MSPTB1:
 		siq := d.U8()
-		return &SinglePoint{IOA: addr, Val: siq&0x01 != 0, Q: QualityFrom(siq), T: decodeCP56Ptr(d)}, nil
+		return ar.putSingle(SinglePoint{IOA: addr, Val: siq&0x01 != 0, Q: QualityFrom(siq), T: decodeCP56Ptr(d)}), nil
 	case MDPNA1:
 		diq := d.U8()
-		return &DoublePoint{IOA: addr, Val: diq & 0x03, Q: QualityFrom(diq)}, nil
+		return ar.putDouble(DoublePoint{IOA: addr, Val: diq & 0x03, Q: QualityFrom(diq)}), nil
 	case MDPTA1:
 		diq := d.U8()
-		return &DoublePoint{IOA: addr, Val: diq & 0x03, Q: QualityFrom(diq), T: decodeCP24ToT(d)}, nil
+		return ar.putDouble(DoublePoint{IOA: addr, Val: diq & 0x03, Q: QualityFrom(diq), T: decodeCP24ToT(d)}), nil
 	case MDPTB1:
 		diq := d.U8()
-		return &DoublePoint{IOA: addr, Val: diq & 0x03, Q: QualityFrom(diq), T: decodeCP56Ptr(d)}, nil
+		return ar.putDouble(DoublePoint{IOA: addr, Val: diq & 0x03, Q: QualityFrom(diq), T: decodeCP56Ptr(d)}), nil
 	case MSTNA1, MSTTA1:
 		vti := d.U8()
-		o := &StepPosition{IOA: addr, Val: int8(vti & 0x7f), Transient: vti&0x80 != 0, Q: QualityFrom(d.U8())}
+		o := StepPosition{IOA: addr, Val: int8(vti & 0x7f), Transient: vti&0x80 != 0, Q: QualityFrom(d.U8())}
 		if t == MSTTA1 {
 			o.T = decodeCP24ToT(d)
 		}
-		return o, nil
+		return ar.putStep(o), nil
 	case MSTTB1:
 		vti := d.U8()
-		return &StepPosition{IOA: addr, Val: int8(vti & 0x7f), Transient: vti&0x80 != 0,
-			Q: QualityFrom(d.U8()), T: decodeCP56Ptr(d)}, nil
+		return ar.putStep(StepPosition{IOA: addr, Val: int8(vti & 0x7f), Transient: vti&0x80 != 0,
+			Q: QualityFrom(d.U8()), T: decodeCP56Ptr(d)}), nil
 	case MBONA1, MBOTA1:
-		o := &Bitstring32{IOA: addr, Val: d.U32(), Q: QualityFrom(d.U8())}
+		o := Bitstring32{IOA: addr, Val: d.U32(), Q: QualityFrom(d.U8())}
 		if t == MBOTA1 {
 			o.T = decodeCP24ToT(d)
 		}
-		return o, nil
+		return ar.putBitstring(o), nil
 	case MBOTB1:
-		return &Bitstring32{IOA: addr, Val: d.U32(), Q: QualityFrom(d.U8()), T: decodeCP56Ptr(d)}, nil
+		return ar.putBitstring(Bitstring32{IOA: addr, Val: d.U32(), Q: QualityFrom(d.U8()), T: decodeCP56Ptr(d)}), nil
 	case MMENA1, MMETA1:
-		o := &Normalized{IOA: addr, Val: int16(d.U16()), Q: QualityFrom(d.U8())}
+		o := Normalized{IOA: addr, Val: int16(d.U16()), Q: QualityFrom(d.U8())}
 		if t == MMETA1 {
 			o.T = decodeCP24ToT(d)
 		}
-		return o, nil
+		return ar.putNormalized(o), nil
 	case MMETD1:
-		return &Normalized{IOA: addr, Val: int16(d.U16()), Q: QualityFrom(d.U8()), T: decodeCP56Ptr(d)}, nil
+		return ar.putNormalized(Normalized{IOA: addr, Val: int16(d.U16()), Q: QualityFrom(d.U8()), T: decodeCP56Ptr(d)}), nil
 	case MMEND1:
-		return &Normalized{IOA: addr, Val: int16(d.U16())}, nil
+		return ar.putNormalized(Normalized{IOA: addr, Val: int16(d.U16())}), nil
 	case MMENB1, MMETB1:
-		o := &Scaled{IOA: addr, Val: int16(d.U16()), Q: QualityFrom(d.U8())}
+		o := Scaled{IOA: addr, Val: int16(d.U16()), Q: QualityFrom(d.U8())}
 		if t == MMETB1 {
 			o.T = decodeCP24ToT(d)
 		}
-		return o, nil
+		return ar.putScaled(o), nil
 	case MMETE1:
-		return &Scaled{IOA: addr, Val: int16(d.U16()), Q: QualityFrom(d.U8()), T: decodeCP56Ptr(d)}, nil
+		return ar.putScaled(Scaled{IOA: addr, Val: int16(d.U16()), Q: QualityFrom(d.U8()), T: decodeCP56Ptr(d)}), nil
 	case MMENC1, MMETC1:
-		o := &Float{IOA: addr, Val: decodeFloat32(d), Q: QualityFrom(d.U8())}
+		o := Float{IOA: addr, Val: decodeFloat32(d), Q: QualityFrom(d.U8())}
 		if t == MMETC1 {
 			o.T = decodeCP24ToT(d)
 		}
-		return o, nil
+		return ar.putFloat(o), nil
 	case MMETF1:
-		return &Float{IOA: addr, Val: decodeFloat32(d), Q: QualityFrom(d.U8()), T: decodeCP56Ptr(d)}, nil
+		return ar.putFloat(Float{IOA: addr, Val: decodeFloat32(d), Q: QualityFrom(d.U8()), T: decodeCP56Ptr(d)}), nil
 	case MITNA1, MITTA1:
 		o := decodeCounter(d, addr)
 		if t == MITTA1 {
 			o.T = decodeCP24ToT(d)
 		}
-		return o, nil
+		return ar.putCounter(o), nil
 	case MITTBB1:
 		o := decodeCounter(d, addr)
 		o.T = decodeCP56Ptr(d)
-		return o, nil
+		return ar.putCounter(o), nil
 	case MPSNA1:
 		sp := d.U16()
 		cd := d.U16()
-		return &PackedSinglePoint{IOA: addr, SP: sp, CD: cd, Q: QualityFrom(d.U8())}, nil
+		return ar.putPacked(PackedSinglePoint{IOA: addr, SP: sp, CD: cd, Q: QualityFrom(d.U8())}), nil
 	case MEPTA1, MEPTD1:
-		o := &ProtectionEvent{IOA: addr, Event: d.U8(), Elapsed: decodeCP16(d).Ms}
+		o := ProtectionEvent{IOA: addr, Event: d.U8(), Elapsed: decodeCP16(d).Ms}
 		if t == MEPTA1 {
 			o.T = decodeCP24ToT(d)
 		} else {
 			o.T = decodeCP56Ptr(d)
 		}
-		return o, nil
+		return ar.putProtection(o), nil
 	case MEPTB1, MEPTE1, MEPTC1, MEPTF1:
-		o := &ProtectionEvent{IOA: addr, Event: d.U8(), Q: ProtectionQualityFrom(d.U8()), Elapsed: decodeCP16(d).Ms}
+		o := ProtectionEvent{IOA: addr, Event: d.U8(), Q: ProtectionQualityFrom(d.U8()), Elapsed: decodeCP16(d).Ms}
 		if t == MEPTE1 || t == MEPTF1 {
 			o.T = decodeCP56Ptr(d)
 		} else {
 			o.T = decodeCP24ToT(d)
 		}
-		return o, nil
+		return ar.putProtection(o), nil
 	case MEINA1:
-		return &EndOfInit{IOA: addr, Cause: d.U8()}, nil
+		return ar.putEndOfInit(EndOfInit{IOA: addr, Cause: d.U8()}), nil
 	case CSCNA1, CSCTA1:
 		b := d.U8()
-		o := &SingleCommand{IOA: addr, On: b&0x01 != 0, Qual: CommandQualifier{Select: b&0x80 != 0, Qual: b & 0x7f}}
+		o := SingleCommand{IOA: addr, On: b&0x01 != 0, Qual: CommandQualifier{Select: b&0x80 != 0, Qual: b & 0x7f}}
 		if t == CSCTA1 {
 			o.T = decodeCP56Ptr(d)
 		}
-		return o, nil
+		return ar.putSingleCmd(o), nil
 	case CDCNA1, CDCTA1:
 		b := d.U8()
-		o := &DoubleCommand{IOA: addr, State: (b >> 1) & 0x03, Qual: CommandQualifier{Select: b&0x80 != 0, Qual: b & 0x7f}}
+		o := DoubleCommand{IOA: addr, State: (b >> 1) & 0x03, Qual: CommandQualifier{Select: b&0x80 != 0, Qual: b & 0x7f}}
 		if t == CDCTA1 {
 			o.T = decodeCP56Ptr(d)
 		}
-		return o, nil
+		return ar.putDoubleCmd(o), nil
 	case CRCNA1, CRCTA1:
 		b := d.U8()
-		o := &RegulatingStep{IOA: addr, Step: (b >> 1) & 0x03, Qual: CommandQualifier{Select: b&0x80 != 0, Qual: b & 0x7f}}
+		o := RegulatingStep{IOA: addr, Step: (b >> 1) & 0x03, Qual: CommandQualifier{Select: b&0x80 != 0, Qual: b & 0x7f}}
 		if t == CRCTA1 {
 			o.T = decodeCP56Ptr(d)
 		}
-		return o, nil
+		return ar.putStepCmd(o), nil
 	case CSENA1, CSETA1:
 		b := d.U8()
-		o := &Setpoint{IOA: addr, Kind: KindNormalized, N: int16(d.U16()), Qual: SetpointQualifier{Select: b&0x80 != 0, Qual: b & 0x7f}}
+		o := Setpoint{IOA: addr, Kind: KindNormalized, N: int16(d.U16()), Qual: SetpointQualifier{Select: b&0x80 != 0, Qual: b & 0x7f}}
 		if t == CSETA1 {
 			o.T = decodeCP56Ptr(d)
 		}
-		return o, nil
+		return ar.putSetpoint(o), nil
 	case CSENB1, CSETB1:
 		b := d.U8()
-		o := &Setpoint{IOA: addr, Kind: KindScaled, S: int16(d.U16()), Qual: SetpointQualifier{Select: b&0x80 != 0, Qual: b & 0x7f}}
+		o := Setpoint{IOA: addr, Kind: KindScaled, S: int16(d.U16()), Qual: SetpointQualifier{Select: b&0x80 != 0, Qual: b & 0x7f}}
 		if t == CSETB1 {
 			o.T = decodeCP56Ptr(d)
 		}
-		return o, nil
+		return ar.putSetpoint(o), nil
 	case CSENC1, CSETC1:
 		b := d.U8()
-		o := &Setpoint{IOA: addr, Kind: KindFloat, F: decodeFloat32(d), Qual: SetpointQualifier{Select: b&0x80 != 0, Qual: b & 0x7f}}
+		o := Setpoint{IOA: addr, Kind: KindFloat, F: decodeFloat32(d), Qual: SetpointQualifier{Select: b&0x80 != 0, Qual: b & 0x7f}}
 		if t == CSETC1 {
 			o.T = decodeCP56Ptr(d)
 		}
-		return o, nil
+		return ar.putSetpoint(o), nil
 	case CBONA1, CBOTA1:
-		o := &BitstringCommand{IOA: addr, Val: d.U32()}
+		o := BitstringCommand{IOA: addr, Val: d.U32()}
 		if t == CBOTA1 {
 			o.T = decodeCP56Ptr(d)
 		}
-		return o, nil
+		return ar.putBitstringCmd(o), nil
 	case CICNA1:
-		return &Interrogation{IOA: addr, QOI: d.U8()}, nil
+		return ar.putInterrogation(Interrogation{IOA: addr, QOI: d.U8()}), nil
 	case CCINA1:
-		return &CounterInterrogation{IOA: addr, QCC: d.U8()}, nil
+		return ar.putCounterInterrogation(CounterInterrogation{IOA: addr, QCC: d.U8()}), nil
 	case CRDNA1:
-		return &Read{IOA: addr}, nil
+		return ar.putRead(Read{IOA: addr}), nil
 	case CCSNA1:
-		return &ClockSync{IOA: addr, T: decodeCP56(d)}, nil
+		return ar.putClockSync(ClockSync{IOA: addr, T: decodeCP56(d)}), nil
 	case CTSNA1:
-		return &TestCommand{IOA: addr, Pattern: d.U16()}, nil
+		return ar.putTestCommand(TestCommand{IOA: addr, Pattern: d.U16()}), nil
 	case CRPNA1:
-		return &ResetProcess{IOA: addr, QRP: d.U8()}, nil
+		return ar.putResetProcess(ResetProcess{IOA: addr, QRP: d.U8()}), nil
 	case CCDNA1:
-		return &DelayAcquisition{IOA: addr, Elapsed: decodeCP16(d).Ms}, nil
+		return ar.putDelayAcquisition(DelayAcquisition{IOA: addr, Elapsed: decodeCP16(d).Ms}), nil
 	case CTSTA1:
 		seq := d.U16()
-		return &TestWithTime{IOA: addr, Seq: seq, T: decodeCP56(d)}, nil
+		return ar.putTestWithTime(TestWithTime{IOA: addr, Seq: seq, T: decodeCP56(d)}), nil
 	case PMENA1:
 		q := d.U8()
-		return &Parameter{IOA: addr, Kind: KindNormalized, N: int16(d.U16()), Qual: q}, nil
+		return ar.putParameter(Parameter{IOA: addr, Kind: KindNormalized, N: int16(d.U16()), Qual: q}), nil
 	case PMENB1:
 		q := d.U8()
-		return &Parameter{IOA: addr, Kind: KindScaled, S: int16(d.U16()), Qual: q}, nil
+		return ar.putParameter(Parameter{IOA: addr, Kind: KindScaled, S: int16(d.U16()), Qual: q}), nil
 	case PMENC1:
 		q := d.U8()
-		return &Parameter{IOA: addr, Kind: KindFloat, F: decodeFloat32(d), Qual: q}, nil
+		return ar.putParameter(Parameter{IOA: addr, Kind: KindFloat, F: decodeFloat32(d), Qual: q}), nil
 	case PACNA1:
-		return &ParameterActivation{IOA: addr, QPA: d.U8()}, nil
+		return ar.putParameterActivation(ParameterActivation{IOA: addr, QPA: d.U8()}), nil
+	case FFRNA1:
+		nof := d.U8()
+		lof := d.U24()
+		frq := d.U8()
+		return ar.putFileReady(FileReady{IOA: addr, NOF: nof, LOF: lof, FRQ: frq}), nil
+	case FSRNA1:
+		nof := d.U8()
+		nos := d.U8()
+		los := d.U24()
+		srq := d.U8()
+		return ar.putFileSectionReady(FileSectionReady{IOA: addr, NOF: nof, NOS: nos, LOS: los, SRQ: srq}), nil
+	case FSCNA1:
+		nof := d.U8()
+		nos := d.U8()
+		scq := d.U8()
+		return ar.putFileCall(FileCall{IOA: addr, NOF: nof, NOS: nos, SCQ: scq}), nil
+	case FLSNA1:
+		nof := d.U8()
+		nos := d.U8()
+		lsq := d.U8()
+		chs := d.U8()
+		return ar.putFileLastSection(FileLastSection{IOA: addr, NOF: nof, NOS: nos, LSQ: lsq, CHS: chs}), nil
+	case FAFNA1:
+		nof := d.U8()
+		nos := d.U8()
+		afq := d.U8()
+		return ar.putFileAck(FileAck{IOA: addr, NOF: nof, NOS: nos, AFQ: afq}), nil
+	case FSGNA1:
+		nof := d.U8()
+		nos := d.U8()
+		los := d.U24()
+		return ar.putFileSegment(FileSegment{IOA: addr, NOF: nof, NOS: nos, LOS: los, Data: takeTail(d)}), nil
+	case FDRTA1:
+		nof := d.U8()
+		lof := d.U24()
+		frq := d.U8()
+		return ar.putFileDirectory(FileDirectory{IOA: addr, NOF: nof, LOF: lof, FRQ: frq, Data: takeTail(d)}), nil
+	case FSCNB1:
+		return ar.putFileQueryLog(FileQueryLog{IOA: addr, NOF: d.U8()}), nil
 	default:
 		return nil, &ProtocolError{Layer: "asdu", Fault: "unknown type", Type: t, Detail: fmt.Sprintf("type %s not implemented", t)}
 	}
+}
+
+// takeTail copies the rest of the frame. A segment payload outlives the receive
+// buffer, so it may not alias it.
+func takeTail(d *Decoder) []byte {
+	n := d.Remaining()
+	if n == 0 {
+		return nil
+	}
+	out := make([]byte, n)
+	copy(out, d.Bytes(n))
+	return out
+}
+
+// fixedFileElement reports whether a file type's element has a fixed length, so
+// octets left over after it are a framing error rather than a segment payload.
+func fixedFileElement(t TypeID) bool {
+	switch t {
+	case FSGNA1, FDRTA1:
+		return false
+	}
+	return true
 }
 
 func decodeFloat32(d *Decoder) float32 {
@@ -376,10 +469,12 @@ func decodeFloat32(d *Decoder) float32 {
 	return math.Float32frombits(binary.LittleEndian.Uint32(b))
 }
 
-func decodeCounter(d *Decoder, addr uint32) *Counter {
+// decodeCounter returns the counter by value so the caller decides where it
+// lives: the arena, or the heap on the allocating path.
+func decodeCounter(d *Decoder, addr uint32) Counter {
 	count := int32(d.U32())
 	seq := d.U8()
-	return &Counter{IOA: addr, Count: count, Seq: seq & 0x1f, Carry: seq&0x20 != 0, Adjusted: seq&0x40 != 0, Invalid: seq&0x80 != 0}
+	return Counter{IOA: addr, Count: count, Seq: seq & 0x1f, Carry: seq&0x20 != 0, Adjusted: seq&0x40 != 0, Invalid: seq&0x80 != 0}
 }
 
 func decodeCP24ToT(d *Decoder) *CP56Time2a {
@@ -639,6 +734,8 @@ func encodeValue(e *Encoder, t TypeID, o Object) error {
 			return typeMismatch(t, o)
 		}
 		e.U8(v.QPA)
+	case FFRNA1, FSRNA1, FSCNA1, FLSNA1, FAFNA1, FSGNA1, FDRTA1, FSCNB1:
+		return encodeFile(e, t, o)
 	default:
 		switch v := o.(type) {
 		case *File:
@@ -648,6 +745,84 @@ func encodeValue(e *Encoder, t TypeID, o Object) error {
 		default:
 			return fmt.Errorf("%w: cannot encode %T for type %s", ErrUnknownType, o, t)
 		}
+	}
+	return nil
+}
+
+// encodeFile writes the element of a file transfer type. A *File still goes
+// through verbatim, the deprecated opaque path.
+func encodeFile(e *Encoder, t TypeID, o Object) error {
+	if raw, ok := o.(*File); ok {
+		e.Append(raw.Data)
+		return nil
+	}
+	switch t {
+	case FFRNA1:
+		v, ok := o.(*FileReady)
+		if !ok {
+			return typeMismatch(t, o)
+		}
+		e.U8(v.NOF)
+		e.U24(v.LOF)
+		e.U8(v.FRQ)
+	case FSRNA1:
+		v, ok := o.(*FileSectionReady)
+		if !ok {
+			return typeMismatch(t, o)
+		}
+		e.U8(v.NOF)
+		e.U8(v.NOS)
+		e.U24(v.LOS)
+		e.U8(v.SRQ)
+	case FSCNA1:
+		v, ok := o.(*FileCall)
+		if !ok {
+			return typeMismatch(t, o)
+		}
+		e.U8(v.NOF)
+		e.U8(v.NOS)
+		e.U8(v.SCQ)
+	case FLSNA1:
+		v, ok := o.(*FileLastSection)
+		if !ok {
+			return typeMismatch(t, o)
+		}
+		e.U8(v.NOF)
+		e.U8(v.NOS)
+		e.U8(v.LSQ)
+		e.U8(v.CHS)
+	case FAFNA1:
+		v, ok := o.(*FileAck)
+		if !ok {
+			return typeMismatch(t, o)
+		}
+		e.U8(v.NOF)
+		e.U8(v.NOS)
+		e.U8(v.AFQ)
+	case FSGNA1:
+		v, ok := o.(*FileSegment)
+		if !ok {
+			return typeMismatch(t, o)
+		}
+		e.U8(v.NOF)
+		e.U8(v.NOS)
+		e.U24(v.LOS)
+		e.Append(v.Data)
+	case FDRTA1:
+		v, ok := o.(*FileDirectory)
+		if !ok {
+			return typeMismatch(t, o)
+		}
+		e.U8(v.NOF)
+		e.U24(v.LOF)
+		e.U8(v.FRQ)
+		e.Append(v.Data)
+	default: // FSCNB1
+		v, ok := o.(*FileQueryLog)
+		if !ok {
+			return typeMismatch(t, o)
+		}
+		e.U8(v.NOF)
 	}
 	return nil
 }

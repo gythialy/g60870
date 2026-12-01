@@ -1,8 +1,9 @@
 # go60870 architecture
 
-> **Status:** experimental / work in progress. This document describes the intended
-> architecture; implementation state is tracked by the task issues. Deviations found
-> during implementation must be written back here, not discovered by a reader.
+> **Status:** experimental / work in progress. This document describes the architecture
+> as built: behaviour that has been measured is stated as measured, and the numbers
+> behind it are in [`performance-baseline.md`](./performance-baseline.md). Deviations
+> found during implementation must be written back here, not discovered by a reader.
 
 Companion document: [`docs/product/feature-breakdown.md`](../product/feature-breakdown.md)
 says *what* ships and how it is accepted. This document says *how it is built* and why.
@@ -201,20 +202,39 @@ Standard ranges (1–127) cannot be overridden; the registry returns an error. T
 deliberate: a library that lets a caller redefine `M_SP_NA_1` produces undiagnosable
 interoperability failures.
 
-### 5.5 Known tension: zero-allocation decoding
+### 5.5 Measured: zero-allocation decoding
 
-An interface-typed `Object` boxes on the heap, so `Decode(b) (*ASDU, error)` cannot be
-zero-allocation. The architecture provides:
+An interface-typed `Object` boxes on the heap, so a decoded ASDU that hands objects out
+as `[]Object` pays one allocation per object unless the objects come from typed storage.
+The package has four entry points, and they differ exactly in who owns that storage:
 
 ```go
-func Decode(b []byte, fl FieldLengths) (*ASDU, error)               // convenient
-func DecodeInto(dst *ASDU, buf []Object, b []byte, fl FieldLengths) // no allocation
+func (a *ASDU) AppendTo(dst []byte, fl FieldLengths) ([]byte, error)
+func DecodeArena(dst *ASDU, buf []Object, ar *Arena, b []byte, fl FieldLengths) (*ASDU, error)
+func DecodeInto(dst *ASDU, buf []Object, b []byte, fl FieldLengths) (*ASDU, error)
+func Decode(b []byte, fl FieldLengths) (*ASDU, error)
 ```
 
-**Decision:** F12.1 is worded as "encode is 0 alloc; decode is 0 alloc through
-`DecodeInto` with a reused buffer, and ≤1 alloc per object through the convenience
-path". The alternative — a global object pool — would distort the API to satisfy a
-benchmark, so it is rejected.
+These are measured, not intended. `AppendTo` and `DecodeArena` allocate nothing on the
+committed benchmark set; `DecodeInto` allocates one boxed object per information object
+**by design** — it is the convenience path for a caller that does not want to keep an
+arena, and D2 (the sealed `Object` interface) is what makes the box unavoidable there;
+`Decode` adds the object slice on top. The values, the method that produced them, and
+the shapes still outside the zero (a time tag, a `File`/`Raw` payload copy, a registered
+extension type) live in [`performance-baseline.md`](./performance-baseline.md) §2–§3 and
+its dated updates. This section records the decision, not the table.
+
+**Arena lifetime rule.** A decoded ASDU points into the arena and into `buf`, so both
+must outlive it: the `Arena` must not be reserved for the same type again, and nothing
+may decode into it again, while the result is in use. Reserving a *different* type is
+safe and is what lets one arena hold several decoded ASDUs at once — only that type's
+slice grows.
+
+**Decision:** encode is zero-allocation; decode is zero-allocation through `DecodeArena`
+with a reused buffer and a reserved arena; the convenience path costs one boxed object
+per information object, and that cost is accepted rather than engineered away. The
+alternative — a global object pool — would distort the API to satisfy a benchmark, so it
+is rejected.
 
 ---
 
@@ -326,7 +346,8 @@ The maximum frame length is a function of the baud rate (60/100/200/255 bytes at
 
 ### 8.2 Control field
 
-Per the DL/T 634.5101 guideline table 3, read from bit 8 down to bit 1:
+Per Q/CSG110007-2012 表 3 (link control field format), which reproduces
+IEC 60870-5-2 §6.1.2, read from bit 8 down to bit 1:
 
 | Bit | Downstream (initiating) | Upstream (responding) |
 | --- | --- | --- |
@@ -336,9 +357,12 @@ Per the DL/T 634.5101 guideline table 3, read from bit 8 down to bit 1:
 | 5 | FCV | DFC (buffer full) |
 | 4..1 | function code | function code |
 
-> The guideline presents this as a table of bit columns; the exact column-to-bit
-> mapping must be confirmed against IEC 60870-5-2 §6.1.2 while implementing T11, and
-> frozen in a test vector. A transposed control field is the classic 101 field bug.
+> The mapping is verified, not assumed: every function code in both directions, with
+> the two flag bits set and clear, is frozen as a literal octet in
+> [`ft12/control_test.go`](../../ft12/control_test.go) (`TestCtrlGoldenPrimary`,
+> `TestCtrlGoldenSecondary`), and each case is round-tripped through both frame
+> formats. A transposed control field is the classic 101 interoperability bug; here it
+> fails a test rather than a commissioning.
 
 ### 8.3 Bus and addressing
 
@@ -485,6 +509,15 @@ Documented defaults (all configurable, none compiled in): `N = 3` consecutive fa
 `Tstale = 90 s`, `Tprobe = 20 s`, `Tdwell = 30 s`, `TminGap = 60 s`. They are starting
 points for field tuning, not protocol requirements.
 
+The enforced order, the invariant list, the L1–L4 criteria and the phase/event table
+live in the package doc of `redundancy`, next to the code that implements them
+(`go doc github.com/gythialy/go60870/redundancy`), and the defaults are constants in
+`redundancy/policy.go`; this section does not restate them. There is no wall-clock
+failover figure to publish either: the group takes an injectable clock and the tests
+drive it with a fake one, so what is measured and asserted is ordering — exactly one
+switchover per `N` consecutive failures, none inside `TminGap`, initialisation run
+exactly once per switchover — rather than elapsed time.
+
 ---
 
 ## 11. Capture
@@ -525,8 +558,9 @@ type Profile struct {
 ```
 
 - `profile.IEC104`, `DL5104`, `IEC101`, `DL5101` are values; `With` returns a copy.
-- `Validate` rejects cross-field violations (`t2 >= t1`, `t3 <= t1`, `w > k`, out-of-range
-  IOA) at construction with the field name.
+- `Validate` rejects cross-field violations (`t2 >= t1`, `t3 < t1`, `w > k`) and
+  out-of-range values (field widths, `t1`, link address length, port) at construction,
+  naming the offending field and value in the message.
 - Resolution order is defaults → file → explicit override; a conflict reports the field
   and all three values. Unknown fields are an error by default.
 - No package may embed a protocol default. The review checklist for T3 explicitly greps
@@ -590,9 +624,17 @@ type ProtocolError struct {
 | Per-link throughput | ≥20k ASDU/s | one writer, batch flush, no per-frame allocation |
 | Idle link memory | ≤64 KB | fixed buffers, no per-frame growth |
 
-Decoding allocates one object header per information object by design (D2); the
-`DecodeInto` variant removes it when a caller reuses a buffer. This is the trade-off
-recorded in §5.5.
+The budgets above are the contract; the measured values against them are committed in
+[`performance-baseline.md`](./performance-baseline.md), which is the single home of
+those numbers. As measured there: APCI frame parse and append are 2.4–4.2 ns per frame
+at zero allocations, `(*ASDU).AppendTo` encodes without allocating, and `DecodeArena`
+decodes without allocating.
+
+Decoding is where the trade-off lives, and it is stated in §5.5: `DecodeArena` is the
+zero-allocation path, `DecodeInto` allocates one boxed object per information object by
+design (D2), and `Decode` allocates the object slice as well. Keeping an arena alive is
+the caller's choice, not a hidden global, and the arena's lifetime rule is the price of
+that choice.
 
 ---
 
@@ -656,7 +698,8 @@ Resolved:
 
 | Question | Decision |
 | --- | --- |
-| Zero-allocation decoding | Encode is 0 alloc; `DecodeInto` is 0 alloc; convenience `Decode` allocates ≤1 header per object (§5.5) |
+| Zero-allocation decoding | Encode is 0 alloc; `DecodeArena` is 0 alloc; `DecodeInto` allocates one boxed object per object by design; convenience `Decode` adds the object slice (§5.5) |
+| 101 control-field bit order | Frozen against Q/CSG110007-2012 表 3 in `ft12/control_test.go`, both directions, every bit combination (§8.2) |
 | Redundancy defaults | `N=3`, `Tstale=90s`, `Tprobe=20s`, `Tdwell=30s`, `TminGap=60s`, all configurable (§10) |
 | Coverage threshold | 80% per package, 90% branch coverage for apci/ft12/station state machines |
 | Benchmark gate | Advisory for the first two releases, blocking afterwards |
@@ -664,9 +707,7 @@ Resolved:
 
 Still open:
 
-1. **101 control-field bit order** — confirm against IEC 60870-5-2 §6.1.2 during T11 and
-   freeze in a vector. This is the highest-risk unknown in the design.
-2. CSG extension type IDs and encodings (planned-value curve, clock deviation) — needed
+1. CSG extension type IDs and encodings (planned-value curve, clock deviation) — needed
    only if the extension is implemented; sample frames required first.
 
 ---

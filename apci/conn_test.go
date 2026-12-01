@@ -647,12 +647,13 @@ func TestOptionsValidation(t *testing.T) {
 	if _, err := NewConn(nil, testOptions()); !errors.Is(err, ErrConfig) {
 		t.Fatalf("nil transport: %v", err)
 	}
-	// Defaults fill every zero field.
+	// Defaults fill every zero field; TestNormalizeMatchesProfile checks the
+	// protocol values against the profile field by field.
 	got, err := Options{}.normalize()
 	if err != nil {
 		t.Fatalf("defaults: %v", err)
 	}
-	if got.K != DefaultK || got.W != DefaultW || got.T1 != DefaultT1 || got.T2 != DefaultT2 || got.T3 != DefaultT3 || got.Clock == nil {
+	if got.Clock == nil {
 		t.Fatalf("defaults not applied: %+v", got)
 	}
 }

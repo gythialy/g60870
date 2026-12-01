@@ -143,10 +143,10 @@ const (
 //	bit 5  FCV (initiating) / DFC (responding)
 //	bits 4..1   function code
 //
-// NOTE: this mapping follows the guideline table in the architecture document
-// and must be confirmed against IEC 60870-5-2 §6.1.2 before the package is
-// pointed at real hardware. A transposed control field is the classic 101
-// interoperability bug, so the mapping is frozen by TestCtrlBits.
+// NOTE: this mapping is the guideline table (Q/CSG110007-2012 表 3, link
+// control field format, which reproduces IEC 60870-5-2 §6.1.2). A transposed
+// control field is the classic 101 interoperability bug, so every bit
+// combination is frozen as a literal octet by control_test.go.
 type Ctrl byte
 
 // PrimaryCtrl builds an initiating (primary) control field with the reserved

@@ -204,3 +204,82 @@ Removing it needs caller-provided typed storage: an `Arena` with one slice per
 object type, reserved from the declared object count before decoding so the
 pointers stay valid. That is the next increment; the measurement above is the
 current truth, not an estimate.
+
+## Update 2026-12-01: arena decode, zero allocation (#30)
+
+The increment promised above is in. `iec.Arena` holds one slice per concrete
+object type; `DecodeArena(dst, buf, ar, b, fl)` reserves the arena from the object
+count the frame declares and decodes into it, and the per-type accessor in
+`decodeValue` either `put`s the value into the arena slice or, with a nil arena,
+boxes it on the heap. `DecodeInto` keeps its signature and its allocation profile:
+it calls `DecodeArena` with a nil arena.
+
+```sh
+go test ./iec/ -run XXX -bench 'DecodeInto|Decode$|DecodeArena' -benchmem -count=5
+```
+
+Medians of the five runs, Apple M5 Pro, `go1.27.4 darwin/arm64`:
+
+| Benchmark | ns/op | B/op | allocs/op |
+| --- | ---: | ---: | ---: |
+| `DecodeArena/single` | 17.68 | **0** | **0** |
+| `DecodeArena/single-sq` | 18.27 | **0** | **0** |
+| `DecodeArena/127-sq` | 687.2 | **0** | **0** |
+| `DecodeArena/127` | 928.0 | **0** | **0** |
+
+The same frames through the allocating path, from the same run:
+
+| Shape | `DecodeInto` (allocating) | `DecodeArena` | Speed-up |
+| --- | --- | --- | ---: |
+| single | 22.49 ns, 24 B, 1 alloc | 17.68 ns, 0 B, 0 alloc | 1.27× |
+| 127-sq | 1223 ns, 3048 B, 127 allocs | 687.2 ns, 0 B, 0 alloc | 1.78× |
+| 127 | 1411 ns, 3048 B, 127 allocs | 928.0 ns, 0 B, 0 alloc | 1.52× |
+
+### Gate status
+
+| Path | Gate | Measured | Status |
+| --- | --- | --- | --- |
+| ASDU decode, `DecodeArena` with a reserved arena and object buffer | 0 allocs | 0 allocs, 0 B, every shape | **passes** |
+| ASDU decode, `DecodeInto` with a reused object buffer | 0 allocs | 1 alloc, 24 B per object | documented as the allocating convenience path, unchanged by this increment |
+| ASDU decode, convenience `Decode` | ≤ 1 alloc per object | 2 + n allocs | unchanged |
+
+The decode gate of §4 is met for `DecodeArena`. Two checks hold it in place
+rather than reporting it: `BenchmarkDecodeArena` fails when
+`testing.AllocsPerRun` disagrees with the reported zero after its loop, and
+`TestDecodeArenaIsAllocationFree` asserts the same in the unit-test run, so a
+compiler change that starts escaping an object fails CI instead of quietly
+widening the number.
+
+### What the zero covers, and what it does not
+
+- Covered: the object struct itself, the object slice (`buf` is reused) and the
+  decoder cursor.
+- Not covered: a **time tag**. `SinglePoint`, `DoublePoint`, `StepPosition`,
+  `Bitstring32`, `Normalized`, `Scaled`, `Float`, `Counter` and
+  `ProtectionEvent` carry a `*CP56Time2a` that is still boxed per object, so the
+  `_TA_1`/`_TB_1`/`_TC_1` types cost one allocation per object on both paths.
+  Giving the arena a tag slice is the next increment; it needs a second slot per
+  object type in the same call, which is a design decision, not a rename.
+- Not covered: the `File` and `Raw` payload copy (it is the only copy of the
+  payload, so it stays), a registered extension type decoded through its codec,
+  and the first decode into an arena, which reserves it.
+
+### Cost on the allocating path
+
+`DecodeInto` keeps its allocation counts and bytes exactly, but its wall clock
+moved on the 127-object shapes. Against the same benchmarks built from the
+preceding commit and measured in the same session: `DecodeInto/127-sq` 1104 →
+1223 ns (+10.8 %), `Decode/127-sq` 1278 → 1351 ns (+5.7 %), `DecodeInto/127` 1394
+→ 1411 ns (+1.2 %), `DecodeInto/single` 23.06 → 22.49 ns (−2.5 %). Both paths now
+share one decode body with a nil-checked accessor per object; recovering the last
+~10 % would mean a second copy of every composite literal in `decodeValue`, one
+per path, which this change deliberately does not pay for. Reported by name as §5
+requires; below the 20 % threshold.
+
+### Lifetime rule
+
+The returned ASDU points into the arena and into `buf`. The `Arena` must outlive
+the ASDU, and calling `Reserve` for the same type again — or decoding into the
+same arena again — invalidates the objects of the earlier result. Reserving for a
+different type is safe and is what lets one arena hold several decoded ASDUs:
+only that type's slice grows.

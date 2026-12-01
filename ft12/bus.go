@@ -6,7 +6,9 @@ import (
 	"sync"
 	"time"
 
+	"github.com/gythialy/go60870/capture"
 	"github.com/gythialy/go60870/link"
+	"github.com/gythialy/go60870/profile"
 )
 
 // Parity is a serial line parity setting, kept here so callers can describe a
@@ -47,12 +49,13 @@ type DirectionController interface {
 	SetDirection(transmit bool) error
 }
 
-// Defaults used when an Options field is left zero.
+// Defaults used when an Options field is left zero. Only the settings the
+// profile does not own live here: the line parameters (baud, inter-frame gap)
+// and the polling cadence. The exchange timeout and the retry budget come from
+// profile.DL5101, so a guideline change is made in one place.
 const (
 	DefaultBaud            = 9600
 	DefaultFrameGapBits    = 33
-	DefaultTimeout         = time.Second
-	DefaultMaxRetries      = 6
 	DefaultPollInterval    = 10 * time.Millisecond
 	DefaultQueueDepth      = 256
 	DefaultClass1Burst     = 8
@@ -75,10 +78,11 @@ type Options struct {
 	// FrameGapBits is the number of bit times of silence required between
 	// two frames on the wire (default 33).
 	FrameGapBits int
-	// Timeout bounds one request/response exchange (the "t1" timer).
+	// Timeout bounds one request/response exchange (the "t1" timer, default
+	// profile.DL5101.T1).
 	Timeout time.Duration
 	// MaxRetries is the number of failed attempts before a station is
-	// degraded to link-status polling (default 6).
+	// degraded to link-status polling (default profile.DL5101.MaxRetries).
 	MaxRetries int
 	// PollInterval is the pause after a poll cycle in which nothing was
 	// transmitted.
@@ -95,9 +99,18 @@ type Options struct {
 	DegradedBackoff time.Duration
 	// Direction controls an RS-485 driver, if any.
 	Direction DirectionController
+	// Recorder taps every protocol data unit at the wire boundary: DirOut
+	// before the octets are written, DirIn after they have been read, with the
+	// link address of the frame. Recording never blocks the bus; a sink that
+	// falls behind costs dropped frames, which the recorder counts. A nil
+	// Recorder disables the tap, and the bus then costs one comparison per
+	// frame.
+	Recorder *capture.Recorder
 }
 
-func (o Options) withDefaults() Options {
+// normalize fills the zero fields and is the only place this package decides a
+// default.
+func (o Options) normalize() Options {
 	if o.Baud <= 0 {
 		o.Baud = DefaultBaud
 	}
@@ -108,10 +121,10 @@ func (o Options) withDefaults() Options {
 		o.FrameGap = time.Duration(o.FrameGapBits) * BitTime(o.Baud)
 	}
 	if o.Timeout <= 0 {
-		o.Timeout = DefaultTimeout
+		o.Timeout = profile.DL5101.T1
 	}
 	if o.MaxRetries <= 0 {
-		o.MaxRetries = DefaultMaxRetries
+		o.MaxRetries = profile.DL5101.MaxRetries
 	}
 	if o.PollInterval < 0 {
 		o.PollInterval = 0
@@ -155,6 +168,7 @@ type txRequest struct {
 type Bus struct {
 	rw     io.ReadWriter
 	opt    Options
+	rec    *capture.Recorder // nil disables the tap
 	maxLen int
 
 	mu      sync.Mutex // guards primary
@@ -177,10 +191,11 @@ type Bus struct {
 // NewBus wraps a physical channel. The caller keeps ownership of rw; Close
 // closes it when it implements io.Closer.
 func NewBus(rw io.ReadWriter, opt Options) *Bus {
-	o := opt.withDefaults()
+	o := opt.normalize()
 	return &Bus{
 		rw:     rw,
 		opt:    o,
+		rec:    o.Recorder,
 		maxLen: MaxFrameLen(o.Baud),
 		done:   make(chan struct{}),
 		txq:    make(chan txRequest),
@@ -294,8 +309,25 @@ func (b *Bus) Close() error {
 
 func (b *Bus) recvLoop() {
 	defer close(b.rx)
+	// Recording wraps the transport in a reader that remembers each frame's
+	// octets; with no recorder the loop reads the transport directly.
+	var tap *recReader
+	var src io.Reader = b.rw
+	if b.rec != nil {
+		tap = &recReader{r: b.rw}
+		src = tap
+	}
 	for {
-		f, err := ReadFrame(b.rw)
+		if tap != nil {
+			tap.reset()
+		}
+		f, err := ReadFrame(src)
+		if tap != nil && len(tap.raw) > 0 {
+			// Recorded after the octets were read and before the frame is
+			// interpreted, so a frame this layer rejects is still evidence of
+			// what the line carried.
+			b.rec.RecordLink(capture.DirIn, recordAddr(tap.raw), tap.raw)
+		}
 		if err != nil {
 			b.errMu.Lock()
 			b.readErr = err
@@ -331,6 +363,11 @@ func (b *Bus) write(data []byte) error {
 	}
 	if err := b.setDirection(true); err != nil {
 		return err
+	}
+	if b.rec != nil {
+		// Recorded before the octets leave, on the writer goroutine, so the
+		// recording is in wire order.
+		b.rec.RecordLink(capture.DirOut, recordAddr(data), data)
 	}
 	// A transport that supports deadlines must not be able to wedge the link
 	// when the far end stops reading.

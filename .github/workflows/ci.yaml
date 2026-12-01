@@ -32,6 +32,9 @@ jobs:
               - 'Makefile'
               - '.golangci.y*ml'
               - '.github/workflows/**'
+              # The gates themselves, the coverage thresholds and the committed
+              # benchmark baseline: a change here changes what CI decides.
+              - 'scripts/**'
 
   lint:
     needs: changes
@@ -62,17 +65,66 @@ jobs:
         run: go test -race -covermode=atomic -coverprofile=coverage.txt ./...
       - name: Coverage
         run: go tool cover -func=coverage.txt | tail -1
+      # Blocking: a package below its own minimum fails the run. The thresholds,
+      # the exemptions and the reasons behind them live in the script.
+      - name: Coverage gate
+        run: scripts/coverage-gate.sh
+
+  # Warn-only for now, per the F12.3 rollout in
+  # docs/design/performance-baseline.md §5: the job reports and does not block
+  # the merge. Two reasons it cannot block yet — the §4 targets are unmet on the
+  # committed baseline, and a shared runner has no relationship to the machine
+  # that recorded it (the gate reports the time half as not comparable there and
+  # enforces the allocation half, which is machine-independent).
+  bench:
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: "1.26"
+      # The exit status is kept for the job, the output is kept for the summary:
+      # piping into tee would hand the step the log writer's status instead.
+      - name: Benchmark gate
+        continue-on-error: true
+        run: |
+          status=0
+          scripts/bench-gate.sh > bench-gate.log 2>&1 || status=$?
+          cat bench-gate.log
+          exit "$status"
+      - name: Job summary
+        if: always()
+        run: |
+          {
+            echo "### Benchmark gate — warn-only"
+            echo
+            echo '```'
+            cat bench-gate.log 2>/dev/null || echo "the gate produced no output"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
 
   # The only check branch protection should require. It succeeds when the heavy
   # jobs were skipped on purpose, and fails when any of them failed.
   ci:
     if: always()
-    needs: [changes, lint, test]
+    needs: [changes, lint, test, bench]
     runs-on: ubuntu-latest
     steps:
       - name: Check results
         run: |
-          echo "changes=${{ needs.changes.result }} lint=${{ needs.lint.result }} test=${{ needs.test.result }}"
+          echo "changes=${{ needs.changes.result }} lint=${{ needs.lint.result }} test=${{ needs.test.result }} bench=${{ needs.bench.result }}"
           test "${{ needs.changes.result }}" = "success"
           test "${{ needs.lint.result }}" != "failure" && test "${{ needs.lint.result }}" != "cancelled"
           test "${{ needs.test.result }}" != "failure" && test "${{ needs.test.result }}" != "cancelled"
+          # bench is warn-only: report it, never fail on it. To make it blocking
+          # when the rollout in performance-baseline.md §5 ends, two edits are
+          # needed and this comment names both: drop `continue-on-error` from the
+          # benchmark step, and replace the `if` below with
+          #   test "${{ needs.bench.result }}" != "failure" && test "${{ needs.bench.result }}" != "cancelled"
+          # next to the lint and test checks.
+          if [ "${{ needs.bench.result }}" = "failure" ]; then
+            echo "::warning title=bench gate::benchmark regression reported (warn-only, not blocking)"
+          fi

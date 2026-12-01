@@ -10,19 +10,14 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/gythialy/go60870/capture"
 	"github.com/gythialy/go60870/link"
+	"github.com/gythialy/go60870/profile"
 )
 
-// Defaults applied to zero option fields. They are IEC 60870-5-104 values and
-// live here only because the profile package does not exist yet; once it does,
-// apci must be told its windows and timers instead of falling back.
+// Sizing of the internal channels. Protocol defaults are not repeated here: a
+// zero option field takes its value from profile.IEC104.
 const (
-	DefaultK  = 12
-	DefaultW  = 8
-	DefaultT1 = 15 * time.Second
-	DefaultT2 = 10 * time.Second
-	DefaultT3 = 20 * time.Second
-
 	// recvBuffer bounds the inbound event channel.
 	recvBuffer = 1024
 	// frameBuffer and outBuffer decouple the reader and the writer from the
@@ -31,9 +26,10 @@ const (
 	outBuffer   = 64
 )
 
-// Options configures a session. Every field is optional; zero values are
-// replaced by the defaults above and the result is validated, so a session
+// Options configures a session. Every field is optional: a zero window or timer
+// takes the profile.IEC104 value and the result is validated, so a session
 // either gets a consistent set of parameters or is rejected at construction.
+// OptionsFromProfile is the explicit way to supply the profile values.
 type Options struct {
 	// K is the send window: how many I frames may be unacknowledged before
 	// Send blocks.
@@ -62,25 +58,31 @@ type Options struct {
 	// TLS wraps the transport created by Dial or accepted by Listen. NewConn
 	// ignores it: that transport is already established.
 	TLS *tls.Config
+	// Recorder taps every protocol data unit at the wire boundary: DirOut
+	// before the frame is written, DirIn after it has been read. Recording
+	// never blocks the link; a sink that falls behind costs dropped frames,
+	// which the recorder counts. A nil Recorder disables the tap, and the
+	// session then costs one comparison per frame.
+	Recorder *capture.Recorder
 }
 
 // normalize applies defaults and rejects combinations that cannot describe a
 // working session.
 func (o Options) normalize() (Options, error) {
 	if o.K == 0 {
-		o.K = DefaultK
+		o.K = profile.IEC104.K
 	}
 	if o.W == 0 {
-		o.W = DefaultW
+		o.W = profile.IEC104.W
 	}
 	if o.T1 == 0 {
-		o.T1 = DefaultT1
+		o.T1 = profile.IEC104.T1
 	}
 	if o.T2 == 0 {
-		o.T2 = DefaultT2
+		o.T2 = profile.IEC104.T2
 	}
 	if o.T3 == 0 {
-		o.T3 = DefaultT3
+		o.T3 = profile.IEC104.T3
 	}
 	if o.Clock == nil {
 		o.Clock = SystemClock()
@@ -142,6 +144,7 @@ type Conn struct {
 	log   *slog.Logger
 	clock Clock
 	tr    io.ReadWriteCloser
+	rec   *capture.Recorder // nil disables the tap
 	stats link.Stats
 
 	recv   chan link.Event
@@ -192,6 +195,7 @@ func NewConn(tr io.ReadWriteCloser, opts Options) (*Conn, error) {
 		log:    log.With("proto", "104"),
 		clock:  o.Clock,
 		tr:     tr,
+		rec:    o.Recorder,
 		recv:   make(chan link.Event, recvBuffer),
 		cmd:    make(chan command),
 		frames: make(chan Frame, frameBuffer),
@@ -333,6 +337,14 @@ func (c *Conn) readLoop() {
 	var reported uint64
 	for {
 		f, err := r.Read()
+		if c.rec != nil {
+			// The octets are recorded after they were read and before the
+			// frame is interpreted, so a frame this layer rejects is still
+			// evidence of what the peer sent.
+			if raw := r.Raw(); len(raw) > 0 {
+				c.rec.Record(capture.DirIn, raw)
+			}
+		}
 		if n := r.Skips(); n != reported {
 			c.stats.Resync.Add(n - reported)
 			reported = n
@@ -364,6 +376,11 @@ func (c *Conn) writeLoop() {
 		}
 		select {
 		case b := <-c.out:
+			if c.rec != nil {
+				// Recorded before the octets leave, in writer order, so the
+				// recording matches the wire.
+				c.rec.Record(capture.DirOut, b)
+			}
 			if _, err := c.tr.Write(b); err != nil {
 				c.failWith(err)
 				return
