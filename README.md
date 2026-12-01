@@ -1,6 +1,6 @@
 # g60870
 
-<img src="site/assets/banner.svg" alt="g60870 — IEC 60870-5-101/-104 in Go" width="100%">
+<img src="docs/assets/banner.svg" alt="g60870 — IEC 60870-5-101/-104 in Go" width="100%">
 
 **English** | [简体中文](README.zh-CN.md)
 
