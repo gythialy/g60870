@@ -77,10 +77,7 @@ func TestExchangeIgnoresNonMatchingAnswers(t *testing.T) {
 	answer := &iec.ASDU{Type: iec.MSPNA1, Cause: iec.Cause{Reason: iec.COTRequest}, CA: 1,
 		Objects: []iec.Object{&iec.SinglePoint{IOA: 7, Val: true}}}
 
-	go func() {
-		pushNoT(conn, m.opts.Fields, other)
-		pushNoT(conn, m.opts.Fields, answer)
-	}()
+	go pushAfterRequest(conn, m.opts.Fields, other, answer)
 	got, err := m.Exchange(t.Context(), req, func(a *iec.ASDU) bool {
 		return a.Type == iec.MSPNA1 && len(a.Objects) == 1 && a.Objects[0].Addr() == 7
 	})

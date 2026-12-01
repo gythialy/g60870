@@ -43,10 +43,7 @@ func TestFileDirectoryMaster(t *testing.T) {
 		Objects: []iec.Object{&iec.FileDirectory{IOA: 7, NOF: 1, LOF: 10}}}
 	term := &iec.ASDU{Type: iec.FLSNA1, Cause: iec.Cause{Reason: iec.COTActivationTerminated}, CA: 1,
 		Objects: []iec.Object{&iec.FileLastSection{IOA: 7}}}
-	go func() {
-		pushNoT(conn, m.opts.Fields, entry)
-		pushNoT(conn, m.opts.Fields, term)
-	}()
+	go pushAfterRequest(conn, m.opts.Fields, entry, term)
 	got, err := m.FileDirectory(t.Context(), 7)
 	if err != nil {
 		t.Fatalf("directory: %v", err)
@@ -110,7 +107,7 @@ func TestOutstationFileCallRequest(t *testing.T) {
 func TestUploadFileMaster(t *testing.T) {
 	m, conn := newStartedMaster(t, MasterOptions{CA: 1, Timeout: time.Second})
 	go func() {
-		pushNoT(conn, m.opts.Fields, &iec.ASDU{Type: iec.FAFNA1, Cause: iec.Cause{Reason: iec.COTActivationConfirm}, CA: 1,
+		pushAfterRequest(conn, m.opts.Fields, &iec.ASDU{Type: iec.FAFNA1, Cause: iec.Cause{Reason: iec.COTActivationConfirm}, CA: 1,
 			Objects: []iec.Object{&iec.FileAck{IOA: 7}}})
 		time.Sleep(20 * time.Millisecond)
 		pushNoT(conn, m.opts.Fields, &iec.ASDU{Type: iec.FAFNA1, Cause: iec.Cause{Reason: iec.COTActivationConfirm}, CA: 1,
