@@ -164,6 +164,7 @@ go test ./ft12/... -run TestBus -v
   model, protocol specifics, testing approach, performance budgets.
 - [SDK usage](docs/sdk-usage.md) — master, outstation, escape hatches, field lengths.
 - [Development guide](docs/development.md) — build, test, coverage floors, benchmarks.
+- [Extension frames](docs/design/extension-frames.md) — private types, codecs, SDK hooks.
 
 ## Licence
 

@@ -49,3 +49,27 @@ opts.Fields = iec.FieldLengths{COT: 1, CA: 2, IOA: 2}
 ```
 
 零值从 profile 解析；非法值在构造时直接报错。
+
+## 扩展报文帧
+
+私有/厂商 ASDU 类型（128–255）走同一条链路和同一套头。构造主站或从站前先注册
+codec：
+
+```go
+// 不透明：逐字节保留载荷
+if err := sdk.RegisterRawExtension(200); err != nil { return err }
+
+// 强类型：解码成自己的结构体
+if err := sdk.RegisterExtension(201, iec.Codec{
+    Decode: func(d *iec.Decoder, addr uint32, _ iec.FieldLengths) (iec.Object, error) {
+        return &vendorValue{IOA: addr, Raw: d.U16()}, d.Err()
+    },
+    Encode: func(e *iec.Encoder, o iec.Object) error {
+        e.U16(o.(*vendorValue).Raw)
+        return nil
+    },
+}); err != nil { return err }
+```
+
+`Object` 需要实现 `Addr() uint32` 和导出的 `IECObject()` 标记方法。
+完整契约见[扩展报文帧](design/extension-frames.md)。

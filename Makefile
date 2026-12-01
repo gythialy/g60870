@@ -4,7 +4,7 @@ BENCH_BASELINE ?= scripts/bench-baseline.txt
 
 # Every shipped example and debugging CLI: `make examples` builds all of them
 # (issues #39, #40).
-EXAMPLES ?= ./examples/104-pair ./examples/101-pair ./examples/redundancy ./examples/capture ./examples/sdk-master ./examples/sdk-outstation
+EXAMPLES ?= ./examples/104-pair ./examples/101-pair ./examples/redundancy ./examples/capture ./examples/sdk-master ./examples/sdk-outstation ./examples/extension-frame
 COMMANDS ?= ./cmd/iec104 ./cmd/replay
 
 .PHONY: all build test test-race vet lint cover-gate bench bench-gate fuzz examples docs clean

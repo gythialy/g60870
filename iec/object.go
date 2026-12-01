@@ -1,11 +1,12 @@
 package iec
 
-// Object is one information object inside an ASDU. The interface is sealed:
-// only this package implements it, so a decode result can be switched on
-// exhaustively. Private types travel as Raw.
+// Object is one information object inside an ASDU. The IECObject marker keeps
+// the interface closed to accidental implementations while still letting an
+// extension package add its own type: implement Addr and IECObject, then
+// register a Codec with Register.
 type Object interface {
 	Addr() uint32
-	object()
+	IECObject()
 }
 
 // ValueKind distinguishes the three numeric encodings used by setpoints and
@@ -422,42 +423,113 @@ func (o *File) Addr() uint32 { return o.IOA }
 // Addr implements Object.
 func (o *Raw) Addr() uint32 { return o.IOA }
 
-func (*SinglePoint) object()          {}
-func (*DoublePoint) object()          {}
-func (*StepPosition) object()         {}
-func (*Bitstring32) object()          {}
-func (*Normalized) object()           {}
-func (*Scaled) object()               {}
-func (*Float) object()                {}
-func (*Counter) object()              {}
-func (*PackedSinglePoint) object()    {}
-func (*ProtectionEvent) object()      {}
-func (*EndOfInit) object()            {}
-func (*SingleCommand) object()        {}
-func (*DoubleCommand) object()        {}
-func (*RegulatingStep) object()       {}
-func (*Setpoint) object()             {}
-func (*BitstringCommand) object()     {}
-func (*Interrogation) object()        {}
-func (*CounterInterrogation) object() {}
-func (*Read) object()                 {}
-func (*ClockSync) object()            {}
-func (*TestCommand) object()          {}
-func (*ResetProcess) object()         {}
-func (*DelayAcquisition) object()     {}
-func (*TestWithTime) object()         {}
-func (*Parameter) object()            {}
-func (*ParameterActivation) object()  {}
-func (*FileReady) object()            {}
-func (*FileSectionReady) object()     {}
-func (*FileCall) object()             {}
-func (*FileLastSection) object()      {}
-func (*FileAck) object()              {}
-func (*FileSegment) object()          {}
-func (*FileDirectory) object()        {}
-func (*FileQueryLog) object()         {}
-func (*File) object()                 {}
-func (*Raw) object()                  {}
+// IECObject implements Object.
+func (*SinglePoint) IECObject() {}
+
+// IECObject implements Object.
+func (*DoublePoint) IECObject() {}
+
+// IECObject implements Object.
+func (*StepPosition) IECObject() {}
+
+// IECObject implements Object.
+func (*Bitstring32) IECObject() {}
+
+// IECObject implements Object.
+func (*Normalized) IECObject() {}
+
+// IECObject implements Object.
+func (*Scaled) IECObject() {}
+
+// IECObject implements Object.
+func (*Float) IECObject() {}
+
+// IECObject implements Object.
+func (*Counter) IECObject() {}
+
+// IECObject implements Object.
+func (*PackedSinglePoint) IECObject() {}
+
+// IECObject implements Object.
+func (*ProtectionEvent) IECObject() {}
+
+// IECObject implements Object.
+func (*EndOfInit) IECObject() {}
+
+// IECObject implements Object.
+func (*SingleCommand) IECObject() {}
+
+// IECObject implements Object.
+func (*DoubleCommand) IECObject() {}
+
+// IECObject implements Object.
+func (*RegulatingStep) IECObject() {}
+
+// IECObject implements Object.
+func (*Setpoint) IECObject() {}
+
+// IECObject implements Object.
+func (*BitstringCommand) IECObject() {}
+
+// IECObject implements Object.
+func (*Interrogation) IECObject() {}
+
+// IECObject implements Object.
+func (*CounterInterrogation) IECObject() {}
+
+// IECObject implements Object.
+func (*Read) IECObject() {}
+
+// IECObject implements Object.
+func (*ClockSync) IECObject() {}
+
+// IECObject implements Object.
+func (*TestCommand) IECObject() {}
+
+// IECObject implements Object.
+func (*ResetProcess) IECObject() {}
+
+// IECObject implements Object.
+func (*DelayAcquisition) IECObject() {}
+
+// IECObject implements Object.
+func (*TestWithTime) IECObject() {}
+
+// IECObject implements Object.
+func (*Parameter) IECObject() {}
+
+// IECObject implements Object.
+func (*ParameterActivation) IECObject() {}
+
+// IECObject implements Object.
+func (*FileReady) IECObject() {}
+
+// IECObject implements Object.
+func (*FileSectionReady) IECObject() {}
+
+// IECObject implements Object.
+func (*FileCall) IECObject() {}
+
+// IECObject implements Object.
+func (*FileLastSection) IECObject() {}
+
+// IECObject implements Object.
+func (*FileAck) IECObject() {}
+
+// IECObject implements Object.
+func (*FileSegment) IECObject() {}
+
+// IECObject implements Object.
+func (*FileDirectory) IECObject() {}
+
+// IECObject implements Object.
+func (*FileQueryLog) IECObject() {}
+
+// IECObject implements Object.
+func (*File) IECObject() {}
+
+// IECObject implements Object.
+func (*Raw) IECObject() {}
 
 // WithTimeTag returns a shallow copy of o with t attached. Objects whose type
 // cannot carry a tag are returned unchanged.

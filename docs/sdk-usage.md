@@ -50,3 +50,26 @@ opts.Fields = iec.FieldLengths{COT: 1, CA: 2, IOA: 2}
 ```
 
 Zero values resolve from the profile; invalid values fail at construction.
+## Extension frames
+
+Private and vendor ASDU types (128–255) use the same link and header. Register a
+codec before constructing the master or outstation:
+
+```go
+// Opaque: preserve the payload byte for byte.
+if err := sdk.RegisterRawExtension(200); err != nil { return err }
+
+// Typed: decode into your own struct.
+if err := sdk.RegisterExtension(201, iec.Codec{
+    Decode: func(d *iec.Decoder, addr uint32, _ iec.FieldLengths) (iec.Object, error) {
+        return &vendorValue{IOA: addr, Raw: d.U16()}, d.Err()
+    },
+    Encode: func(e *iec.Encoder, o iec.Object) error {
+        e.U16(o.(*vendorValue).Raw)
+        return nil
+    },
+}); err != nil { return err }
+```
+
+`Object` requires `Addr() uint32` and the exported `IECObject()` marker.
+See [extension frames](design/extension-frames.md) for the full contract.
