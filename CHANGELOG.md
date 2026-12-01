@@ -24,6 +24,11 @@ is in [`docs/design/performance-baseline.md`](docs/design/performance-baseline.m
 
 ### Fixed
 
+- `station`: a refused file step returns instead of timing out. `collectFile` now
+  ends on any negative answer, so a refusal — which travels as the negative form of
+  whichever call was sent, `F_SC_NA_1` included — is reported as `ErrFileRefused`
+  (also matching `ErrFileTransfer`) with the cause named. The select, section,
+  directory and upload steps all use it.
 - `station`: a negative answer ends an activation wait. The master now treats causes
   44-47 and ACT_TERM as answers to `SetParameter`, `ActivateParameter`, `UploadFile`,
   `Read`, `Interrogate`, `CounterInterrogate` and the commands, so a refused request

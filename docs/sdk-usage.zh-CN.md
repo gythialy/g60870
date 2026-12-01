@@ -142,4 +142,6 @@ o, err := sdk.NewOutstation(conn, sdk.OutstationOptions{
 - 电度总召按 QCC 的 FRZ 处理：1 冻结、2 冻结并复位、3 复位，读（FRZ 0）返回冻结核，
   直到下一次冻结或复位。冻结与复位只回一条激活确认，主站收到确认即返回，不等待结束帧。
 - 参数按从站保存在内存中，没有持久化层。
-- 文件传输按段流式收发；从站带校验和时 `DownloadFile` 会校验。
+- 文件传输按段流式收发；从站带校验和时 `DownloadFile` 会校验。从站拒绝某一步时返回
+  `ErrFileRefused`（同时也匹配 `ErrFileTransfer`），在拒绝帧到达时就返回，不等超时——
+  包括 g60870 自家从站读不到文件时回的负向 `F_SC_NA_1`。

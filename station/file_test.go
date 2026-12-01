@@ -3,6 +3,7 @@ package station
 import (
 	"bytes"
 	"context"
+	"errors"
 	"testing"
 	"time"
 
@@ -189,12 +190,15 @@ func TestFileDirectoryTimeout(t *testing.T) {
 	}
 }
 
-func TestDownloadFileSelectRefused(t *testing.T) {
+// TestDownloadFileSelectRefusedOnAck keeps the F_AF_NA_1 refusal path working:
+// a station may refuse the select on the acknowledge type instead of repeating
+// the call.
+func TestDownloadFileSelectRefusedOnAck(t *testing.T) {
 	m, conn := newStartedMaster(t, MasterOptions{CA: 1, Timeout: time.Second})
 	go pushOnRequest(conn, m.opts.Fields, &iec.ASDU{Type: iec.FAFNA1, Cause: iec.Cause{Reason: iec.COTActivationConfirm, PN: true}, CA: 1,
 		Objects: []iec.Object{&iec.FileAck{IOA: 7}}})
-	if _, err := m.DownloadFile(t.Context(), 7); err == nil {
-		t.Fatal("expected a refusal")
+	if _, err := m.DownloadFile(t.Context(), 7); !errors.Is(err, ErrFileRefused) {
+		t.Fatalf("err = %v, want ErrFileRefused", err)
 	}
 }
 
