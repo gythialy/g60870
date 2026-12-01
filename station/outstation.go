@@ -25,7 +25,9 @@ type OutstationOptions struct {
 	// Profile supplies defaults for the field widths. Zero means
 	// profile.IEC104.
 	Profile profile.Profile
-	// QueueSize bounds the outbound priority queue. Zero uses 1024.
+	// QueueSize bounds the outbound priority queue. Zero uses 16384, which is
+	// what a file transfer needs: a 2 MB file is ten thousand segments, and a
+	// queue that drops them mid-transfer is a transfer that fails.
 	QueueSize int
 	// FeedSize bounds the point store change feed. Zero uses 256.
 	FeedSize int
@@ -90,7 +92,7 @@ type Outstation struct {
 
 	fileMu     sync.Mutex
 	uploadIOA  uint32
-	uploadName string
+	uploadNOF  uint8
 	uploadData []byte
 
 	paramMu    sync.RWMutex

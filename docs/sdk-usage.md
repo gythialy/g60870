@@ -90,10 +90,13 @@ err = m.SetParameter(ctx, 24575, iec.ParameterValue{Kind: iec.KindFloat, F: 12.5
 p, err := m.ReadParameter(ctx, 24575)
 err = m.ActivateParameter(ctx, 24575, 2)
 
-// File transfer 120-127.
+// File transfer 120-127. The streaming forms never hold the file: DownloadFileTo
+// writes each segment to w as it arrives, UploadFileFrom reads one at a time.
 dir, err := m.FileDirectory(ctx, 0)
-data, err := m.DownloadFile(ctx, 0)
-err = m.UploadFile(ctx, 0, "upload", data)
+data, err := m.DownloadFile(ctx, 0) // whole file in memory
+err = m.UploadFile(ctx, 0, data)
+err = m.DownloadFileTo(ctx, 0, file)                        // segment by segment
+err = m.UploadFileFrom(ctx, 0, size, r, func(sent int) {})  // segment by segment
 ```
 
 ## Information object view
@@ -151,3 +154,10 @@ types 120–127. A nil `Files` answers file requests with COT 47.
   `ErrFileRefused` (which also matches `ErrFileTransfer`) at the refusal frame, not
   at the deadline — that includes the negative `F_SC_NA_1` g60870's own outstation
   sends when it cannot read the file.
+- A section that delivers fewer octets than the far side announced is `ErrFileGap`,
+  not a checksum mismatch: a lost frame is the symptom, and a full queue at the far
+  side is the usual cause. The outstation queue defaults to 16384 frames, which
+  holds a 2 MB file at the default 200-octet segment.
+- The file types carry a numeric name (NOF), not a string: `FileEntry.NOF` is what a
+  listing reports and what `FileProvider.Read`/`Write` receive. NOF 0 means "the file
+  at that address", which is what a master that names no file sends.

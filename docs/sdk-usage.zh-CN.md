@@ -90,10 +90,13 @@ err = m.SetParameter(ctx, 24575, iec.ParameterValue{Kind: iec.KindFloat, F: 12.5
 p, err := m.ReadParameter(ctx, 24575)
 err = m.ActivateParameter(ctx, 24575, 2)
 
-// 文件传输 120–127。
+// 文件传输 120–127。流式接口不整文件入内存：DownloadFileTo 逐段写入 w，
+// UploadFileFrom 逐段读。
 dir, err := m.FileDirectory(ctx, 0)
-data, err := m.DownloadFile(ctx, 0)
-err = m.UploadFile(ctx, 0, "upload", data)
+data, err := m.DownloadFile(ctx, 0) // 整文件入内存
+err = m.UploadFile(ctx, 0, data)
+err = m.DownloadFileTo(ctx, 0, file)                       // 逐段
+err = m.UploadFileFrom(ctx, 0, size, r, func(sent int) {}) // 逐段
 ```
 
 ## 信息对象视图
@@ -145,3 +148,8 @@ o, err := sdk.NewOutstation(conn, sdk.OutstationOptions{
 - 文件传输按段流式收发；从站带校验和时 `DownloadFile` 会校验。从站拒绝某一步时返回
   `ErrFileRefused`（同时也匹配 `ErrFileTransfer`），在拒绝帧到达时就返回，不等超时——
   包括 g60870 自家从站读不到文件时回的负向 `F_SC_NA_1`。
+- 实收字节少于对端声明的段长时返回 `ErrFileGap`，不是校验和失败：丢帧是症状，对端队列
+  溢出通常是原因。从站出站队列默认 16384 帧，按默认 200 字节分段足够放下一份 2 MB 文件。
+- 文件传输类型带的是数字名（NOF），没有字符串：`FileEntry.NOF` 是列表给出的名字，
+  也是 `FileProvider.Read`/`Write` 收到的参数；NOF 0 表示「该地址上的文件」，也就是主站
+  不指名文件时发出的值。
