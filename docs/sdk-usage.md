@@ -147,4 +147,7 @@ types 120–127. A nil `Files` answers file requests with COT 47.
   returns at the confirmation and does not wait for a termination frame.
 - Parameters are held in memory per outstation; there is no persistence layer.
 - File transfer is streamed segment by segment; `DownloadFile` verifies the section
-  checksum when the outstation sends one.
+  checksum when the outstation sends one. A step the far side refuses returns
+  `ErrFileRefused` (which also matches `ErrFileTransfer`) at the refusal frame, not
+  at the deadline — that includes the negative `F_SC_NA_1` g60870's own outstation
+  sends when it cannot read the file.

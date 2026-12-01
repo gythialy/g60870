@@ -13,12 +13,18 @@ import (
 // It is as close to a real exchange as a unit test gets without a wire.
 func newLoop(t *testing.T, points ...Point) (*Master, *Outstation) {
 	t.Helper()
+	return newLoopWith(t, OutstationOptions{CA: 1}, points...)
+}
+
+// newLoopWith is newLoop with control over the outstation options.
+func newLoopWith(t *testing.T, oopts OutstationOptions, points ...Point) (*Master, *Outstation) {
+	t.Helper()
 	mconn, oconn := newFakeConn(), newFakeConn()
 	m, err := NewMaster(mconn, MasterOptions{CA: 1, Timeout: time.Second})
 	if err != nil {
 		t.Fatalf("master: %v", err)
 	}
-	out, err := NewOutstation(oconn, OutstationOptions{CA: 1})
+	out, err := NewOutstation(oconn, oopts)
 	if err != nil {
 		t.Fatalf("outstation: %v", err)
 	}

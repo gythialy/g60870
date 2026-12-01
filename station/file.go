@@ -17,6 +17,8 @@ var (
 	ErrFileChecksum = errors.New("station: file checksum mismatch")
 	// ErrFileTransfer reports a file transfer that did not complete.
 	ErrFileTransfer = errors.New("station: file transfer failed")
+	// ErrFileRefused reports a file step the far side answered negatively.
+	ErrFileRefused = errors.New("station: file transfer refused")
 )
 
 // FileEntry is one directory entry.
@@ -57,10 +59,13 @@ func (m *Master) FileDirectory(ctx context.Context, ioa uint32) ([]iec.FileDirec
 		}
 		return false
 	}, func(a *iec.ASDU) bool {
-		return a.Type == iec.FLSNA1 || a.Type == iec.FAFNA1 && a.Cause.PN
+		return a.Type == iec.FLSNA1
 	})
 	if err != nil {
 		return nil, err
+	}
+	if neg := refusedFile(answers); neg != nil {
+		return nil, fileRefusal(neg)
 	}
 	var out []iec.FileDirectory
 	for _, a := range answers {
@@ -79,16 +84,22 @@ func (m *Master) DownloadFile(ctx context.Context, ioa uint32) ([]byte, error) {
 	sel := &iec.ASDU{Type: iec.FSCNA1, Cause: iec.Cause{Reason: iec.COTActivation}, CA: m.opts.CA,
 		Objects: []iec.Object{&iec.FileCall{IOA: ioa, SCQ: fileSelect}}}
 	answers, err := m.collectFile(ctx, sel, func(a *iec.ASDU) bool {
-		return a.Type == iec.FSRNA1 || a.Type == iec.FAFNA1
+		// A refusal repeats the call type (F_SC_NA_1) with P/N set, and some
+		// stations refuse on F_AF_NA_1 instead; both have to be watched for.
+		switch a.Type {
+		case iec.FSRNA1, iec.FAFNA1, iec.FSCNA1:
+			return true
+		}
+		return false
 	}, func(*iec.ASDU) bool { return true })
 	if err != nil {
 		return nil, err
 	}
+	if neg := refusedFile(answers); neg != nil {
+		return nil, fileRefusal(neg)
+	}
 	var ready *iec.FileSectionReady
 	for _, a := range answers {
-		if a.Type == iec.FAFNA1 && a.Cause.PN {
-			return nil, fmt.Errorf("%w: select refused", ErrFileTransfer)
-		}
 		for _, o := range a.Objects {
 			if s, ok := o.(*iec.FileSectionReady); ok {
 				ready = s
@@ -103,13 +114,16 @@ func (m *Master) DownloadFile(ctx context.Context, ioa uint32) ([]byte, error) {
 		Objects: []iec.Object{&iec.FileCall{IOA: ioa, NOF: ready.NOF, NOS: ready.NOS, SCQ: fileRequest}}}
 	answers, err = m.collectFile(ctx, call, func(a *iec.ASDU) bool {
 		switch a.Type {
-		case iec.FSGNA1, iec.FLSNA1, iec.FAFNA1:
+		case iec.FSGNA1, iec.FLSNA1, iec.FAFNA1, iec.FSCNA1:
 			return true
 		}
 		return false
 	}, func(a *iec.ASDU) bool { return a.Type == iec.FLSNA1 })
 	if err != nil {
 		return nil, err
+	}
+	if neg := refusedFile(answers); neg != nil {
+		return nil, fileRefusal(neg)
 	}
 	var data []byte
 	var last *iec.FileLastSection
@@ -143,7 +157,7 @@ func (m *Master) UploadFile(ctx context.Context, ioa uint32, name string, data [
 	_ = name // the file types carry a numeric name; the provider names the upload
 	ready := &iec.ASDU{Type: iec.FFRNA1, Cause: iec.Cause{Reason: iec.COTActivation}, CA: m.opts.CA,
 		Objects: []iec.Object{&iec.FileReady{IOA: ioa, NOF: 1, LOF: uint32(len(data)), FRQ: 1}}}
-	if err := m.activation(ctx, ready); err != nil {
+	if err := m.fileActivation(ctx, ready); err != nil {
 		return err
 	}
 	const segment = 200
@@ -157,16 +171,47 @@ func (m *Master) UploadFile(ctx context.Context, ioa uint32, name string, data [
 	}
 	ack := &iec.ASDU{Type: iec.FAFNA1, Cause: iec.Cause{Reason: iec.COTActivation}, CA: m.opts.CA,
 		Objects: []iec.Object{&iec.FileAck{IOA: ioa, NOF: 1, AFQ: 0}}}
-	return m.activation(ctx, ack)
+	return m.fileActivation(ctx, ack)
+}
+
+// fileActivation sends one activation of a file transfer and keeps the file
+// error class: a refusal there is a refused transfer, not a generic refusal.
+func (m *Master) fileActivation(ctx context.Context, req *iec.ASDU) error {
+	err := m.activation(ctx, req)
+	switch {
+	case err == nil:
+		return nil
+	case errors.Is(err, ErrRefused):
+		return fmt.Errorf("%w: %w: %w", ErrFileTransfer, ErrFileRefused, err)
+	}
+	return fmt.Errorf("%w: %w", ErrFileTransfer, err)
+}
+
+// refusedFile returns the first negative answer of a file step, or nil.
+func refusedFile(answers []*iec.ASDU) *iec.ASDU {
+	for _, a := range answers {
+		if a.Cause.PN {
+			return a
+		}
+	}
+	return nil
+}
+
+// fileRefusal reports a negative file answer as both ErrFileTransfer and
+// ErrFileRefused, naming the cause.
+func fileRefusal(a *iec.ASDU) error {
+	return fmt.Errorf("%w: %w: %s", ErrFileTransfer, ErrFileRefused, a.Cause)
 }
 
 // collectFile sends req and collects answers until done. It is the multi-frame
-// form of Exchange for the file types.
+// form of Exchange for the file types. A negative answer always ends the
+// collection: a refusal travels as the negative form of whichever call was
+// sent, so waiting for the positive terminal frame would only burn the deadline.
 func (m *Master) collectFile(ctx context.Context, req *iec.ASDU, filter, done func(*iec.ASDU) bool) ([]*iec.ASDU, error) {
 	if err := m.ready(req); err != nil {
 		return nil, err
 	}
-	w := m.expectAll(filter, func(a *iec.ASDU) (bool, error) { return done(a), nil })
+	w := m.expectAll(filter, func(a *iec.ASDU) (bool, error) { return a.Cause.PN || done(a), nil })
 	defer m.forget(w)
 	if err := m.request(ctx, req); err != nil {
 		return nil, err
