@@ -72,10 +72,13 @@ type SendOptions struct {
 
 // Stats are monotonically increasing counters. A zero Stats is valid.
 type Stats struct {
-	SentFrames   atomic.Uint64
-	RecvFrames   atomic.Uint64
-	Retransmits  atomic.Uint64
-	Timeouts     atomic.Uint64
+	SentFrames  atomic.Uint64
+	RecvFrames  atomic.Uint64
+	Retransmits atomic.Uint64
+	Timeouts    atomic.Uint64
+	// Acks counts acknowledgements the link applied. It is the only
+	// observable that separates "the peer acked" from "the ack landed".
+	Acks         atomic.Uint64
 	Resync       atomic.Uint64
 	QueueDepth   atomic.Int64
 	LastActivity atomic.Int64 // unix nanoseconds

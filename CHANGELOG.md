@@ -1,0 +1,157 @@
+# Changelog
+
+Notable changes per release, newest first. The library is pre-1.0: a `v0.x` release may
+change the API without a deprecation cycle, and any such change is described in the
+section for the release that contains it. Design rationale for the behaviour below is
+in [`docs/design/architecture.md`](docs/design/architecture.md); measured performance
+is in [`docs/design/performance-baseline.md`](docs/design/performance-baseline.md).
+
+## v0.1.0 — unreleased
+
+First release. One application layer shared by the two protocols, an IEC 60870-5-104
+and an IEC 60870-5-101 link layer, a station layer for both roles, dual-network
+redundancy, non-blocking frame capture, and a committed performance baseline.
+
+### Added
+
+**Application layer (`iec`)**
+- Type IDs 1–127 with their categories and names, and private or extension types
+  128–255 through a registration hook that refuses to redefine a standard type.
+- Cause of transmission with originator and test bits, plus configurable COT, CA and
+  IOA field widths for regional profiles.
+- Zero-copy decoder with sticky errors and an encoder that writes into a caller-supplied
+  buffer and reports the length used.
+- Quality descriptors, `CP16Time2a`/`CP24Time2a`/`CP56Time2a` time tags, and the monitor
+  and control information object types of the two protocols.
+- SQ=0 and SQ=1 in both directions: a sequence decodes to consecutive objects with the
+  flag preserved, and re-encoding refuses a discontinuity instead of writing a corrupt
+  IOA sequence.
+
+**Link contract (`link`)**
+- `Conn`, `Event`, `SendOptions`, `State` and `Stats`: one interface for 101 and 104, so
+  the station layer never learns which protocol it is driving.
+
+**IEC 60870-5-104 (`apci`)**
+- I/S/U frames, 15-bit sequence numbers modulo 32768, k/w windows, and t0/t1/t2/t3 on an
+  injectable clock.
+- STARTDT/STOPDT/TESTFR; a fresh connection stays stopped and a send is refused until
+  STARTDT is confirmed.
+- Resynchronisation on a byte stream that loses framing, counted per skip.
+- Policies for sequence gaps, unknown type IDs and drops, validated once at
+  construction rather than re-read per frame.
+- Dial and listen with optional TLS, including client certificate authentication.
+
+**IEC 60870-5-101 (`ft12`)**
+- FT1.2 single-character, fixed and variable frames with the MOD-256 checksum; the
+  maximum frame length follows the baud rate (60/100/200/255 octets at 300/600/1200 and
+  above).
+- One physical bus multiplexed into a logical link per station address, so multi-drop
+  stations do not leak into the station layer.
+- Unbalanced primary: reset, FCB toggling with duplicate-safe retries, class 1 and
+  class 2 polling, status polling after repeated failure, and round-robin fairness so a
+  dead station cannot consume the polling budget.
+- Unbalanced secondary: class 1 and class 2 queues, ACD/DFC signalling, repeat-on-
+  duplicate and broadcast without acknowledgement.
+- Balanced mode, with a frame count bit per direction and frame-gap arbitration.
+- A pseudo-terminal simulator that reports whether a kernel PTY is behind the pair and
+  falls back to `net.Pipe`, with the fallback reason, when the platform has none.
+
+**Station layer (`station`)**
+- Point store with interrogation-group membership, snapshot reads that take no lock
+  across IO, and change notification over a bounded channel.
+- Station and group interrogation with SQ=1 packing, and rejection of an overlapping
+  interrogation with the standard reason instead of interleaved answers.
+- Telecontrol select/execute/terminate with deadlines and negative confirmations for a
+  mismatch or a non-controllable point, plus a direct-execute mode.
+- Clock synchronisation with accept and record-only policies.
+- Weighted priority queue for event and SOE upload.
+- Reconnect supervisor with capped backoff, bounded attempts, and an injectable sleep and
+  jitter source so the schedule is testable.
+
+**Redundancy (`redundancy`)**
+- A dual-network group that implements `link.Conn`: two planes, one active, one cold or
+  warm standby, so station code is identical with and without redundancy.
+- Switch criteria L1–L4 (send failure, N probe failures, staleness, operator force), each
+  named in the transition event.
+- Anti-flap: `N` consecutive failures, `Tstale`, `Tdwell` and `TminGap`, all evaluated on
+  an injectable clock.
+- A switchover that freezes the outbound gate, bumps a generation so late frames from the
+  demoted plane are dropped, runs the initialisation hook exactly once, then resumes; a
+  demoted plane cannot send.
+- Recovery after both planes went down, and a failed promotion that keeps the previous
+  session rather than costing it.
+
+**Capture (`capture`)**
+- A non-blocking side tap: the protocol goroutine copies the wire bytes into a
+  sequence-numbered ring and counts drops, so a slow disk degrades recording and never
+  the link.
+- Self-describing record files with a CRC per record, rotation by size and age, and a
+  bounded number of retained files.
+- Replay over a rotated directory in sequence order.
+- A trace sink that renders decoded ASDUs and falls back to hex for PDUs it cannot
+  decode.
+
+**Configuration (`profile`)**
+- IEC 60870-5-104, DL/T 634.5104, IEC 60870-5-101 and DL/T 634.5101 parameter sets.
+- Option functions that return a modified copy, and `Validate`, which rejects
+  cross-field violations (`t2 >= t1`, `t3 < t1`, `w > k`) and out-of-range field widths,
+  `t1`, link address length and port at construction, naming the field and the value.
+
+**Tests and examples**
+- End-to-end tests that drive 104 through the station layer over a real socket, with the
+  capture tap enabled at both ends and its trace asserted, and 101 over a
+  pseudo-terminal — skipped, not silently passed, on a platform without a PTY.
+- A pseudo-terminal simulator, so 101 framing, turnaround and frame-gap behaviour are
+  exercised in CI without hardware.
+- Four runnable examples — a 104 master/outstation pair, a 101 pair over a simulated
+  serial line, a redundancy demo over two 104 planes, and a capture/replay demo — each
+  self-contained on loopback and compiled with the rest of the tree.
+- A fuzz target for the APCI frame parser, and benchmarks for the ASDU codec, the APCI
+  frame codec and the capture tap.
+- State-machine tests on a fake clock, so no test sleeps.
+
+**Operations**
+- A committed performance baseline: the command, the Go version and ns/op, B/op and
+  allocs/op per benchmark, with the gate status of each path recorded honestly.
+- CI where one `changes` job decides path filtering, lint and test run in parallel, and
+  an aggregate `ci` job is the only check branch protection needs. Pull requests cancel
+  superseded runs; `main` never cancels.
+
+### Changed
+
+- The ASDU encoder no longer allocates: a registered extension type takes a separate
+  append path, so the interface call through the registry can no longer make the
+  encoder escape to the heap.
+- Field widths come from a profile value; the examples no longer read field-length
+  presets out of `iec` directly.
+- Failures are classified by sentinel error and `ProtocolError{layer, fault, detail}`
+  rather than by matching error strings.
+- The 101 control field is frozen against the guideline table as literal octets in
+  `ft12/control_test.go`, both directions and every bit combination, so a transposed
+  control field fails a test instead of a commissioning.
+
+### Known limitations
+
+- **Experimental.** There is no usable release. The API changes without notice and
+  nothing here should be connected to a production SCADA system.
+- **No serial port driver and no serial gateway.** `transport/serial` ships the
+  pseudo-terminal simulator only, and `ft12` takes an `io.ReadWriter`, so a serial line
+  is driven through whatever implements that interface — the port itself and the raw-TCP
+  gateway described in the design document are not in this release.
+- **Decoding is not free.** One information object is boxed on the heap per object,
+  because `iec.Object` is a sealed interface; a time-tagged object allocates its
+  `CP56Time2a` tag as well, and `File` and `Raw` payloads are copied out of the frame
+  buffer. Encoding and APCI frame parse/append allocate nothing; the decode paths, and
+  how far each is from zero, are stated per path in the performance baseline.
+- **Not implemented:** IEC 60870-5-102, -103 and -6, IEC 61850, IEC 62351 (the TLS hook
+  is the boundary where it would attach), GUI tooling, and business data modelling such
+  as engineering units and alarm processing.
+- **CSG extension types** (planned-value curve, clock deviation) are an extension hook
+  only; their encodings wait for sample frames.
+- **The committed baseline covers the 104 codec and the APCI frame codec only.** The
+  FT1.2 codec and the end-to-end throughput, latency and memory numbers have no
+  committed baseline yet; the capture tap is benchmarked in the tree but not recorded in
+  the baseline document.
+- **The module is not published.** `go get github.com/gythialy/go60870` names the
+  intended import path; `internal/buildinfo.Version` reports `dev` unless it is set at
+  link time.

@@ -203,6 +203,9 @@ func TestT1ClearedByAck(t *testing.T) {
 	p.next()
 	clk.waitFor(t, "t1 armed", func() bool { return clk.pending() >= 2 })
 	p.send(SFrame(1))
+	// Wait for the acknowledgement to be applied, not for a timer count: the
+	// counter is the cause, the timer is one of its effects.
+	clk.waitFor(t, "acknowledgement applied", func() bool { return c.Stats().Acks.Load() == 1 })
 	clk.waitFor(t, "t1 disarmed by the acknowledgement", func() bool { return clk.pending() == 1 })
 
 	// A full t1 period after the acknowledgement must not close the link.
@@ -647,12 +650,13 @@ func TestOptionsValidation(t *testing.T) {
 	if _, err := NewConn(nil, testOptions()); !errors.Is(err, ErrConfig) {
 		t.Fatalf("nil transport: %v", err)
 	}
-	// Defaults fill every zero field.
+	// Defaults fill every zero field; TestNormalizeMatchesProfile checks the
+	// protocol values against the profile field by field.
 	got, err := Options{}.normalize()
 	if err != nil {
 		t.Fatalf("defaults: %v", err)
 	}
-	if got.K != DefaultK || got.W != DefaultW || got.T1 != DefaultT1 || got.T2 != DefaultT2 || got.T3 != DefaultT3 || got.Clock == nil {
+	if got.Clock == nil {
 		t.Fatalf("defaults not applied: %+v", got)
 	}
 }

@@ -41,6 +41,19 @@ var benchASDUs = []struct {
 	{"127", benchObjects, false},
 }
 
+// benchArenaASDUs is the shape set the arena benchmark runs over: one object
+// and the object maximum, in both the sequence and the per-object form.
+var benchArenaASDUs = []struct {
+	name string
+	n    int
+	sq   bool
+}{
+	{"single", 1, false},
+	{"single-sq", 1, true},
+	{"127-sq", benchObjects, true},
+	{"127", benchObjects, false},
+}
+
 // benchWire encodes a or fails the benchmark.
 func benchWire(b *testing.B, a *ASDU) []byte {
 	b.Helper()
@@ -111,6 +124,42 @@ func BenchmarkDecodeInto(b *testing.B) {
 				if len(a.Objects) != c.n {
 					b.Fatalf("%d objects, want %d", len(a.Objects), c.n)
 				}
+			}
+		})
+	}
+}
+
+// BenchmarkDecodeArena measures the allocation-free path: the objects come from
+// a caller-owned Arena and the object slice from a caller-owned buffer, so the
+// reported allocation must be zero. The check after the loop fails the
+// benchmark if that ever stops being true, because a benchmark that only
+// reports the number lets a regression pass unnoticed.
+func BenchmarkDecodeArena(b *testing.B) {
+	fl := benchFields()
+	for _, c := range benchArenaASDUs {
+		wire := benchWire(b, benchASDU(c.n, c.sq))
+		dst := &ASDU{}
+		objects := make([]Object, 0, benchObjects)
+		ar := &Arena{}
+		b.Run(c.name, func(b *testing.B) {
+			b.ReportAllocs()
+			for b.Loop() {
+				a, err := DecodeArena(dst, objects, ar, wire, fl)
+				if err != nil {
+					b.Fatal(err)
+				}
+				if len(a.Objects) != c.n {
+					b.Fatalf("%d objects, want %d", len(a.Objects), c.n)
+				}
+			}
+			b.StopTimer()
+			allocs := testing.AllocsPerRun(100, func() {
+				if _, err := DecodeArena(dst, objects, ar, wire, fl); err != nil {
+					b.Fatal(err)
+				}
+			})
+			if allocs != 0 {
+				b.Errorf("%.0f allocs per decode, want 0", allocs)
 			}
 		})
 	}

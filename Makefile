@@ -1,7 +1,13 @@
 GO ?= go
 COVER ?= coverage.txt
+BENCH_BASELINE ?= scripts/bench-baseline.txt
 
-.PHONY: all build test test-race vet lint bench fuzz examples docs clean
+# Every shipped example and debugging CLI: `make examples` builds all of them
+# (issues #39, #40).
+EXAMPLES ?= ./examples/104-pair ./examples/101-pair ./examples/redundancy ./examples/capture
+COMMANDS ?= ./cmd/iec104 ./cmd/replay
+
+.PHONY: all build test test-race vet lint cover-gate bench bench-gate fuzz examples docs clean
 
 all: build test
 
@@ -21,8 +27,18 @@ vet:
 lint:
 	golangci-lint run
 
+# Per-package coverage gate: 80 % for the library packages, 90 % for the state
+# machines, exemptions and their reasons inside the script (issue #35).
+cover-gate:
+	scripts/coverage-gate.sh -o $(COVER)
+
 bench:
 	$(GO) test -run='^$$' -bench=. -benchmem ./...
+
+# Performance gate against the committed baseline (issue #36). Locally it fails
+# on a regression; in CI it is warn-only until the F12.3 rollout ends.
+bench-gate:
+	scripts/bench-gate.sh -b $(BENCH_BASELINE)
 
 fuzz:
 	@if $(GO) test -list '^Fuzz' ./... 2>/dev/null | grep -q '^Fuzz'; then \
@@ -32,7 +48,7 @@ fuzz:
 	fi
 
 examples:
-	@if [ -d examples ]; then $(GO) build ./examples/...; else echo "no examples yet"; fi
+	@if [ -d examples ]; then $(GO) build $(EXAMPLES) $(COMMANDS); else echo "no examples yet"; fi
 
 docs:
 	@echo "https://pkg.go.dev/$$($(GO) list -m)"

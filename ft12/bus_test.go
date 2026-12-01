@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/gythialy/go60870/link"
+	"github.com/gythialy/go60870/profile"
 	"github.com/gythialy/go60870/transport/serial"
 )
 
@@ -183,7 +184,7 @@ func testOptions() Options {
 		Baud:            9600,
 		FrameGap:        200 * time.Microsecond,
 		Timeout:         200 * time.Millisecond,
-		MaxRetries:      DefaultMaxRetries,
+		MaxRetries:      profile.DL5101.MaxRetries,
 		PollInterval:    time.Millisecond,
 		DegradedBackoff: time.Nanosecond,
 	}

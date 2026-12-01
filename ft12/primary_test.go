@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/gythialy/go60870/link"
+	"github.com/gythialy/go60870/profile"
 	"github.com/gythialy/go60870/transport/serial"
 )
 
@@ -133,8 +134,8 @@ func TestPrimarySixFailuresDegradeToStatus(t *testing.T) {
 	if got := stats.Retransmits.Load(); got < 5 {
 		t.Fatalf("Retransmits = %d, want at least 5", got)
 	}
-	if got := stats.Timeouts.Load(); got < DefaultMaxRetries {
-		t.Fatalf("Timeouts = %d, want at least %d", got, DefaultMaxRetries)
+	if want := uint64(profile.DL5101.MaxRetries); stats.Timeouts.Load() < want {
+		t.Fatalf("Timeouts = %d, want at least %d", stats.Timeouts.Load(), want)
 	}
 	if got := stats.Resync.Load(); got < 1 {
 		t.Fatalf("Resync = %d, want the station to be degraded", got)
