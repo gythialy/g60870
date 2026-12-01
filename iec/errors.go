@@ -18,6 +18,16 @@ var (
 	ErrReservedType = errors.New("iec: type id is reserved")
 )
 
+// errNoCodec says a family encoder or decoder has no case for the type. It is
+// internal glue between the codec files and the dispatch in asdu.go and never
+// reaches a caller.
+var errNoCodec = errors.New("iec: no codec case")
+
+// typeMismatch reports an element of the wrong Go type for the wire type.
+func typeMismatch(t TypeID, o Object) error {
+	return fmt.Errorf("%w: type %s cannot carry %T", ErrUnknownType, t, o)
+}
+
 // ProtocolError carries the layer and the offending type identifier.
 type ProtocolError struct {
 	Layer  string
