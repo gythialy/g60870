@@ -114,7 +114,7 @@ guidelines. No code is derived from j60870 or any other GPL implementation.
 - Depends on: F4.2. Non-happy: duplicate addresses, broadcast address 255/65535.
 
 **F4.6 Frame gap and half-duplex direction control** [P1]
-- Acceptance: given 9600 bps, when two frames are closer than 33 bit times, then the gap is padded before transmission; given RS-485, then DE is raised before sending and released afterwards.
+- Acceptance: given 9600 bps, when two frames are closer than 33 bit times, then the gap is padded before transmission; given RS-485, then DE is raised before sending and released afterwards — verified against a simulated direction controller that records every DE transition, with no hardware involved.
 - Depends on: F4.1. Non-happy: configurable turnaround delay, transmit interrupted by read.
 
 ### F5 Link abstraction and transports
@@ -123,10 +123,10 @@ guidelines. No code is derived from j60870 or any other GPL implementation.
 - Acceptance: given both the apci and ft12 implementations, when the station layer compiles and runs, then no type assertion appears; `Close` is idempotent and leaves no goroutine behind (goleak).
 - Depends on: none. Non-happy: `Send` after `Close` → `ErrClosed`; repeated `Start`.
 
-**F5.2 Built-in transports (TCP, TLS, serial, 101-over-TCP)** [MVP/P1]
-- Input → behaviour → output: one FT1.2 codec over `io.ReadWriter`; built-in raw-TCP serial-gateway transport and optional RFC 2217 negotiation.
-- Acceptance: given a raw-TCP serial gateway, when configured with `ft12.DialTCP`, then link reset, polling and data exchange behave identically to a local serial port; given `net.Pipe`, then the same scenario passes.
-- Depends on: F5.1. Non-happy: read timeout vs protocol timeout kept distinct, half-close, gateway reconnect.
+**F5.2 Built-in transports (TCP, TLS, serial, 101-over-TCP, serial simulator)** [MVP/P1]
+- Input → behaviour → output: one FT1.2 codec over `io.ReadWriter`; built-in raw-TCP serial-gateway transport and optional RFC 2217 negotiation; a pseudo-terminal based serial simulator so no physical port is needed for tests, examples or CI.
+- Acceptance: given `serial.Sim()` returning a PTY pair, when two `ft12` endpoints are wired to it, then link reset, polling, frame-gap timing and data exchange behave identically to a real port; given a raw-TCP gateway configured with `ft12.DialTCP`, then the same scenario passes; given `net.Pipe`, then the same scenario passes.
+- Depends on: F5.1. Non-happy: PTY unavailable on the platform (fall back to `net.Pipe` with the timing assertions skipped), read timeout vs protocol timeout kept distinct, half-close, gateway reconnect.
 
 ### F6 Station layer (`station`)
 
@@ -182,23 +182,37 @@ guidelines. No code is derived from j60870 or any other GPL implementation.
 - Acceptance: given one link, when logging, then every line carries `proto/role/addr`; `WithLogger(nil)` silences everything.
 - Depends on: none. Non-happy: rate limiting for high-frequency events.
 
-**F8.2 Frame-level trace** [P1]
-- Acceptance: given a non-nil `TraceWriter`, when frames are exchanged, then direction and hex dump are written; with a nil writer the path costs nothing.
-- Depends on: F8.1. Non-happy: large frame truncation, interleaved concurrent writes.
+**F8.2 Frame-level trace (non-blocking)** [P1]
+- Input → behaviour → output: human-readable hex dump of every frame, fed through the same non-blocking capture channel as F11 so a slow terminal can never stall the link.
+- Acceptance: given a `TraceWriter` whose writes block for 5 s, when traffic continues, then the link keeps its throughput and the trace reports dropped lines; with a nil writer the path costs one atomic read.
+- Depends on: F8.1, F11.1. Non-happy: large frame truncation, interleaved concurrent writes.
 
 **F8.3 Statistics** [P1]
 - Acceptance: given 1000 frames, when `Stats()` is read, then sent/received/retransmit/timeout/resync/queue-depth values are exact.
 - Depends on: F5.1. Non-happy: counter overflow, read after `Close`.
 
-### F9 CLI tools [P1]
+### F9 Examples (part of the deliverable) [MVP]
 
-**F9.1 `iec104ctl` / `iec101ctl`**
-- Acceptance: given `iec104ctl -h HOST -ca 1 -i`, then the link is established, interrogation runs and every ASDU is printed as a summary; given bad flags, then the profile validation reason is printed.
-- Depends on: F6.*, F7.*. Non-happy: connect timeout, link drop, graceful Ctrl-C shutdown.
+The product is a library. Examples are shipped artefacts, not documentation
+afterthoughts: every example builds in CI and is exercised by a smoke test.
 
-**F9.2 `outstation` simulator**
-- Acceptance: given a point-table JSON, when started, then a master can interrogate it and telecontrol succeeds.
-- Depends on: F6.*. Non-happy: illegal point file, port already in use.
+**F9.1 104 master ↔ outstation example**
+- Input → behaviour → output: `examples/104-pair` runs an outstation in-process (or on a port) with a small point table, connects a master, interrogates, changes a point, performs a select/execute, prints both sides' traffic.
+- Acceptance: given `go run ./examples/104-pair`, then the full sequence completes and exits non-zero on any failed step; given `-record DIR`, capture files are produced (F11).
+- Depends on: F3.*, F6.*. Non-happy: port already in use, empty point table, negative command result printed and explained.
+
+**F9.2 101 master ↔ outstation example over a simulated serial line**
+- Input → behaviour → output: `examples/101-pair` wires two `ft12` endpoints through a pseudo-terminal pair (no hardware), covering link reset, polling, class-1/class-2 data and one telecontrol.
+- Acceptance: given `go run ./examples/101-pair -mode unbalanced`, then link reset, interrogation and telecontrol succeed over the PTY; given `-mode balanced`, the same scenario succeeds.
+- Depends on: F4.*, F5.2, F6.*. Non-happy: PTY unavailable on the platform (documented fallback to `net.Pipe`), peer stops responding (example reports the timeout).
+
+**F9.3 Redundancy and capture examples**
+- Acceptance: given `examples/redundancy`, when plane A is closed mid-session, then the master switches to plane B, re-interrogates and prints the switch event; given `examples/capture`, then a record file is written and replayed with identical decode results.
+- Depends on: F10.*, F11.*. Non-happy: both planes down (example exits with a clear message).
+
+**F9.4 Debugging CLI (optional)** [P2]
+- Acceptance: given `iec104ctl -h HOST -ca 1 -i`, then the link is established and frames are printed; this tool is convenience only and never required for the library's acceptance.
+- Depends on: F6.*, F7.*. Non-happy: same as the examples.
 
 ### F10 Dual-network redundancy [P1]
 
@@ -219,16 +233,64 @@ guidelines. No code is derived from j60870 or any other GPL implementation.
 - Acceptance: given failover completed, when the new link starts, then STARTDT → interrogation → clock sync run before any point value is published; values cached from the old plane are marked stale until interrogation finishes.
 - Depends on: F6.2, F6.7. Non-happy: interrogation fails on the new plane (retry or fail back), partial interrogation.
 
+### F11 Frame recording (capture) [P1]
+
+Recording is a **side tap**, never part of the data path: the protocol goroutine only
+copies the wire bytes into a pooled slot and advances a lock-free ring; formatting and
+disk IO happen on a separate goroutine. Recording is disabled by default.
+
+**F11.1 Non-blocking capture tap**
+- Input → behaviour → output: at every link-layer Tx/Rx boundary, record wire bytes plus metadata (direction, timestamp, plane/link, APCI type, sequence numbers, decode status) — raw bytes, so frames that fail to decode are still recorded.
+- Acceptance: given a writer blocked for 5 s, when 1e6 frames flow, then protocol goroutines never block, throughput drop stays under 5%, and `Dropped` exactly equals the overflow count; given a nil recorder, the path costs one atomic read.
+- Depends on: F5.1. Non-happy: recorder panic (recovered, link unaffected), oversize frame truncated with a flag, per-direction/type filter evaluated before the copy.
+
+**F11.2 Bounded ring buffer and drop policy**
+- Input → behaviour → output: fixed-capacity ring of preallocated slots; producer never allocates; policy is overwrite-oldest (default) or drop-newest, both counted.
+- Acceptance: given capacity N and a burst of 10N, then memory stays flat, `Dropped` is exact, and the configured policy is observable in the retained frames.
+- Depends on: F11.1. Non-happy: slot still owned by the writer while the producer wraps (generation counter prevents reuse), wrap-around race under `-race`.
+
+**F11.3 Record file format and rotation**
+- Input → behaviour → output: self-describing binary file (magic, version, profile, link identity) with size- and time-based rotation; files are `0600`; optional `fsync` interval.
+- Acceptance: given a 100 MB limit, when reached, then a new file starts with a timestamp suffix, no record is split across files, and the header alone is enough to identify protocol and profile.
+- Depends on: F11.1. Non-happy: disk full → degrade to dropping plus a warning event, never fail the link; truncated tail detected on read; version mismatch reported.
+
+**F11.4 Replay**
+- Input → behaviour → output: feed a recorded file back through the decoder or into a simulated link, preserving timestamps (optionally compressed in time).
+- Acceptance: given a record file, when replayed, then every frame decodes to the same result as live traffic, including frames that previously produced decode errors.
+- Depends on: F11.3, F1.1. Non-happy: truncated last record, header/link mismatch when replaying into a different profile.
+
+### F12 Performance baseline [P1]
+
+Performance is a deliverable, not a side note: benchmarks are committed, run in CI,
+and compared against a stored baseline.
+
+**F12.1 Codec micro-benchmarks**
+- Input → behaviour → output: per-type `Encode`/`Decode`, APCI and FT1.2 frame codecs, checksum, CP56Time2a — reported as ns/op and allocs/op.
+- Acceptance: `go test -bench` covers every hot path; `-benchmem` shows 0 allocs for ASDU encode/decode of a single object and for frame codecs; results are recorded in `bench/BASELINE.md`.
+- Depends on: F1.*, F3.1, F4.1. Non-happy: benchmarks that regress silently (must be in the CI comparison list).
+
+**F12.2 End-to-end throughput, latency and memory**
+- Input → behaviour → output: in-process master ↔ outstation over a pipe; frames/s at 1, 10 and 100 concurrent links; interrogation latency for a 4096-point outstation (p50/p95/p99); resident memory per idle link.
+- Acceptance: measured budgets published and enforced as targets — single link ≥ 20k ASDU/s, 100 links aggregate ≥ 500k ASDU/s with no goroutine growth beyond 4 per link, 4096-point interrogation p99 ≤ 300 ms over loopback, ≤ 64 KB per idle link.
+- Depends on: F5.1, F6.2. Non-happy: throughput collapse under capture enabled (must stay within the F11.1 5% budget), GC pauses distorting latency (report with and without `GOGC` tuning).
+
+**F12.3 Regression gate**
+- Input → behaviour → output: `benchstat` comparison of the current run against the committed baseline; a regression above the threshold fails the job (advisory for the first two releases).
+- Acceptance: given a 25% slowdown in one benchmark, when CI runs, then the job reports the affected benchmark by name and the delta.
+- Depends on: F12.1, F12.2. Non-happy: noisy machines producing false positives (require N repetitions, use median).
+
 ## 3. UI handoff → design-router
 
-No graphical interface. This section covers the CLI surface; `design-router` is only
-engaged if a TUI is commissioned later.
+No graphical interface; the deliverable is a library. This section covers the example
+programs' console output, since those are what a new user sees first. `design-router`
+is only engaged if a TUI is commissioned later.
 
 | Screen/flow | Feature IDs | States to cover | M3 semantic roles (candidate) |
 | ----------- | ----------- | --------------- | ----------------------------- |
-| `iec104ctl` connect and interrogation output | F9.1, F6.7 | connecting / connected / link down / timeout / empty point table / negative response | N/A (terminal); if a TUI is built: surface / on-surface / error |
-| `iec101ctl` serial and link diagnostics | F9.1, F4.2, F4.5 | serial open failed / link resetting / polling timeout / multi-drop degradation | same as above |
-| `outstation` startup and point-table load | F9.2, F6.1 | loading / invalid field / port in use / running | same as above |
+| `examples/104-pair` session output | F9.1, F6.7 | connecting / connected / link down / timeout / empty point table / negative response | N/A (terminal); if a TUI is built: surface / on-surface / error |
+| `examples/101-pair` simulated serial output | F9.2, F4.2, F4.5 | PTY unavailable / link resetting / polling timeout / multi-drop degradation | same as above |
+| `examples/redundancy` failover output | F9.3, F10.2 | active plane / switch reason / recovering / both planes down | same as above |
+| `examples/capture` record and replay output | F9.3, F11.3, F11.4 | recording / rotation / disk-full warning / dropped frames / replay progress | same as above |
 | Error and configuration validation output | F7.2, F8.1 | three-layer conflict / unknown field / out-of-range value | same as above |
 
 ## 4. Code handoff → plan-weave / gh stack
@@ -240,8 +302,9 @@ repo: gythialy/go60870
 module: github.com/gythialy/go60870
 go: 1.26
 license: MIT
+deliverable: library (importable packages) + runnable examples; CLI is optional tooling
 deps: core has no third-party dependency; transport/serial uses go.bug.st/serial;
-      tests may use creack/pty (test-only)
+      tests and the serial simulator may use creack/pty (PTY only, no hardware)
 status: experimental / WIP
 ```
 
@@ -253,9 +316,12 @@ status: experimental / WIP
 | `ft12` | F4.1–F4.6 | `ft12.Open`, `ft12.DialTCP`, `Bus.Addr`, `Options.Mode` | T1, T2, T5, T9 | P1 |
 | `station` | F6.1–F6.8 | `Master`, `Outstation`, `Store`, `Command` | T4, T6 | MVP / P1 |
 | `station/redundancy` | F10.1–F10.4 | `redundancy.New(a, b link.Conn, Policy)` implementing `link.Conn` | T11 | P1 |
+| `capture` | F11.1–F11.4, F8.2 | `Recorder`, `Record`, `CaptureOptions` | T12 | P1 |
 | `profile` | F7.1–F7.2 | value type `Profile` + `With` | T8 | MVP |
-| `transport/*` | F5.2, F4.6 | `io.ReadWriter`, `DirectionController` | T5 | P1 |
-| `cmd/*` | F9.1–F9.2 | CLI flags and output format | T7 | P1 |
+| `transport/*` | F5.2, F4.6 | `io.ReadWriter`, `DirectionController`, `serial.Sim()` | T5 | P1 |
+| `examples/*` | F9.1–F9.3 | runnable `main` packages, `-h`/`-record` flags | T7 | MVP |
+| `cmd/*` | F9.4 | CLI flags and output format | T7 | P2 |
+| `bench/` | F12.1–F12.3 | committed results, `make bench` target | T13 | P1 |
 
 ### 4.2 Test plan
 
@@ -265,16 +331,19 @@ status: experimental / WIP
 | T2 | Property / fuzz | `FuzzASDU`, `FuzzFT12`, `FuzzAPCI`: round-trip equality, no panic, no out-of-bounds | F1.6, F3.1, F4.1 | 30 s per target, every CI run |
 | T3 | Codec negatives | Short frame, unknown COT, N vs payload mismatch, non-consecutive SQ, illegal time tag | F1.*, F2 | At least one case per error code |
 | T4 | State machine | Controllable clock + `net.Pipe`: t1/t2/t3, k/w saturation, sequence wraparound, STARTDT/STOPDT, TESTFR, unknown-type mirroring | F3.2–F3.5, F5.1 | Branch coverage ≥ 90% for apci/ft12/station |
-| T5 | Physical layer | PTY pair for 101; frame-gap timing; RS-485 direction switching | F4.1, F4.5, F4.6 | Skipped with `-short`, run nightly |
+| T5 | Simulated serial | PTY pair (`serial.Sim()`) for every 101 scenario; frame-gap timing; RS-485 DE transitions against a recording controller. No physical port is ever required | F4.1, F4.5, F4.6, F5.2 | Runs everywhere; falls back to `net.Pipe` when PTY is unavailable |
 | T6 | End-to-end simulation | In-process master ↔ outstation scripts: connect → interrogate → change → telecontrol (select/execute/negative) → clock sync → STOPDT/STARTDT | F6.1–F6.7 | One case per scenario, all green |
-| T7 | CLI smoke | The three binaries run a standard command sequence against a simulated target | F9.1, F9.2 | Failure blocks the build |
+| T7 | Example smoke | Every `examples/*` builds and runs its standard sequence (104 pair, 101 pair over PTY, redundancy, capture) in CI | F9.1–F9.3 | Failure blocks the build |
 | T8 | Configuration matrix | Pairwise sampling of profile × field lengths × strict/lenient × address length | F2, F3.5, F7.1, F7.2 | Conflicting combinations must error, not silently proceed |
 | T9 | Race / leak / soak | `-race` everywhere; `goleak`; 30-minute soak plus k-window stress | F5.1, F3.2, F6.6 | Zero races, zero leaks |
 | T10 | Interop (non-blocking) | Master and outstation against lib60870 (Docker) | F3.* | Non-blocking job |
 | T11 | Redundancy failover | Fault injection on plane A/B: TCP reset, black-hole (t1), stale data, flap storm | F10.1–F10.4 | Deterministic clock; exactly one switch per injected fault |
+| T12 | Capture without blocking | Writer blocked / slow disk / disk full / 1e6-frame burst; benchmark enabled vs disabled; rotation and replay equality | F11.1–F11.4, F8.2 | Enabled path ≤ 200 ns/frame and 0 allocs; protocol path never blocks; dropped counts exact |
+| T13 | Performance | `go test -bench` for every codec, APCI and FT1.2 frame paths, end-to-end at 1/10/100 links, 4096-point interrogation latency, memory per idle link; `benchstat` against the committed baseline | F12.1–F12.3 | Budgets in F12 met; a >20% regression is reported with the benchmark name |
 
 CI gates: `go vet`, `golangci-lint`, `go test -race ./...`, core package coverage ≥ 80%,
-short fuzz run, `goleak`.
+short fuzz run, `goleak`, examples smoke (T7), nightly `make bench` with `benchstat`
+comparison against `bench/BASELINE.md`.
 
 Test infrastructure (implementation mechanics, not features): `internal/sim`
 (in-process master/outstation, controllable clock, scripted scenarios),
@@ -320,12 +389,22 @@ Test infrastructure (implementation mechanics, not features): `internal/sim`
 | F8.1 | N/A | all packages | T7 | TBD |
 | F8.2 | CLI | `link/trace.go` | T7 | TBD |
 | F8.3 | CLI | `link/stats.go` | T4 | TBD |
-| F9.1 | CLI | `cmd/iec104ctl`, `cmd/iec101ctl` | T7 | TBD |
-| F9.2 | CLI | `cmd/outstation` | T7 | TBD |
+| F9.1 | Example | `examples/104-pair` | T7, T6 | TBD |
+| F9.2 | Example | `examples/101-pair` | T7, T5 | TBD |
+| F9.3 | Example | `examples/redundancy`, `examples/capture` | T7, T11, T12 | TBD |
+| F9.4 | CLI (opt.) | `cmd/iec104ctl`, `cmd/iec101ctl` | T7 | TBD |
+| F12.1 | N/A | `bench/codec_test.go` | T13 | TBD |
+| F12.2 | N/A | `bench/e2e_test.go` | T13 | TBD |
+| F12.3 | N/A | `bench/BASELINE.md`, CI job | T13 | TBD |
 | F10.1 | CLI | `station/redundancy` | T11 | TBD |
 | F10.2 | CLI | `station/redundancy` | T11 | TBD |
 | F10.3 | N/A | `apci/conn.go` | T11, T4 | TBD |
 | F10.4 | N/A | `station/redundancy` | T11, T6 | TBD |
+| F11.1 | N/A | `capture/tap.go` | T12 | TBD |
+| F11.2 | N/A | `capture/ring.go` | T12, T9 | TBD |
+| F11.3 | CLI | `capture/file.go` | T12 | TBD |
+| F11.4 | CLI | `capture/replay.go` | T12, T1 | TBD |
+| F8.2 (rev.) | CLI | `link/trace.go` | T12 | TBD |
 
 ## Open questions
 
@@ -337,3 +416,9 @@ Test infrastructure (implementation mechanics, not features): `internal/sim`
   are configuration.
 - Coverage threshold is set to 80% for core packages; adjust if the team prefers 85%.
 - Go 1.26 is the minimum; bump only when a required standard-library feature appears.
+- Performance budgets in F12.2 are first estimates (20k ASDU/s per link, 4096-point
+  interrogation p99 ≤ 300 ms, ≤ 64 KB per idle link). They will be re-baselined after
+  P2 with real measurements on the target host; the test gate stays, the numbers move.
+- Serial verification is simulated only (PTY). No physical port or RS-485 converter is
+  part of the acceptance path; a manual hardware smoke test is out of scope unless a
+  device is provided.
