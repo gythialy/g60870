@@ -238,8 +238,12 @@ func TestCounterInterrogateNegativeConfirmation(t *testing.T) {
 
 func TestCounterInterrogateRejectsReservedQCC(t *testing.T) {
 	m, _ := newStartedMaster(t, MasterOptions{CA: 1})
-	if _, err := m.CounterInterrogate(t.Context(), 0x40); !errors.Is(err, ErrBadQCC) {
-		t.Fatalf("want ErrBadQCC, got %v", err)
+	// RQT 6..63 is reserved; the freeze bits are not part of the guard, they
+	// are a legal qualifier.
+	for _, qcc := range []uint8{0x06, 0x3F} {
+		if _, err := m.CounterInterrogate(t.Context(), qcc); !errors.Is(err, ErrBadQCC) {
+			t.Fatalf("qcc %#02x: want ErrBadQCC, got %v", qcc, err)
+		}
 	}
 }
 

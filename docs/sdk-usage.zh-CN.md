@@ -80,8 +80,10 @@ if err := sdk.RegisterExtension(201, iec.Codec{
 // 读单个信息对象。
 a, err := m.Read(ctx, 6001)
 
-// 电度总召；QCC 原样发送。
-answers, err := m.CounterInterrogate(ctx, 5)
+// 电度总召。QCC 的 bit 1–6 是 RQT，bit 7–8 是 FRZ：
+// CounterQualifier(CounterGeneral, CounterFreeze) 冻结、…CounterRead 读冻结核、
+// …CounterReset 复位。
+answers, err := m.CounterInterrogate(ctx, station.CounterQualifier(station.CounterGeneral, station.CounterRead))
 
 // 参数 110–113。
 err = m.SetParameter(ctx, 24575, iec.ParameterValue{Kind: iec.KindFloat, F: 12.5})
@@ -135,6 +137,7 @@ o, err := sdk.NewOutstation(conn, sdk.OutstationOptions{
 
 ## 说明
 
-- 电度总召接受 QCC 的 freeze/reset 位，但本版本没有电度冻结存储，不影响应答。
+- 电度总召按 QCC 的 FRZ 处理：1 冻结、2 冻结并复位、3 复位，读（FRZ 0）返回冻结核，
+  直到下一次冻结或复位。冻结与复位只回一条激活确认，主站收到确认即返回，不等待结束帧。
 - 参数按从站保存在内存中，没有持久化层。
 - 文件传输按段流式收发；从站带校验和时 `DownloadFile` 会校验。
