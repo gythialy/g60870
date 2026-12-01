@@ -40,6 +40,10 @@ guidelines. No code is derived from j60870 or any other GPL implementation.
 - Depends on: F1.1. Non-happy: command type with SQ=1 or more than one object → rejected.
 
 **F1.4 System / parameter / file types (70, 100–107, 110–113, 120–127)**
+
+> Implementation note: file types 120–127 currently round-trip as an opaque
+> payload after the IOA (byte-exact, but not field-typed). Field-level access is
+> deferred; see the open question at the end of this document.
 - Input → behaviour → output: end of initialization, station/group interrogation, counter interrogation, read, clock sync, test, reset process, delay acquisition, parameters, file transfer.
 - Acceptance: given an F_FR_NA_1 + F_SG_NA_1 sequence, when encoded then decoded, then name/section/checksum/segment fields round-trip exactly.
 - Depends on: F1.1. Non-happy: file payload above the frame limit → error that states segmentation is required.

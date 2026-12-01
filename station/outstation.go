@@ -1,0 +1,392 @@
+package station
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"sync"
+	"sync/atomic"
+	"time"
+
+	"github.com/gythialy/go60870/iec"
+	"github.com/gythialy/go60870/link"
+)
+
+// DefaultSendTimeout bounds one outbound link write.
+const DefaultSendTimeout = 5 * time.Second
+
+// OutstationOptions configures a controlled station.
+type OutstationOptions struct {
+	// CA is the common address this station answers.
+	CA uint16
+	// Fields fixes the ASDU header widths. Zero uses the IEC 104 defaults.
+	Fields iec.FieldLengths
+	// QueueSize bounds the outbound priority queue. Zero uses 1024.
+	QueueSize int
+	// FeedSize bounds the point store change feed. Zero uses 256.
+	FeedSize int
+	// SendTimeout bounds one link write. Zero uses DefaultSendTimeout.
+	SendTimeout time.Duration
+	// LinkAddr is the 101 link address used for every outbound frame.
+	LinkAddr uint16
+	// Interrogation tunes the automatic interrogation answer.
+	Interrogation InterrogationOptions
+	// Command tunes the telecontrol state machine.
+	Command CommandOptions
+	// Clock fixes the clock synchronisation policy.
+	Clock ClockOptions
+	// OnASDU observes every successfully decoded inbound ASDU.
+	OnASDU func(*iec.ASDU)
+}
+
+// Stats are outstation counters, read without locking.
+type Stats struct {
+	Recv      uint64
+	Sent      uint64
+	Decode    uint64 // undecodable frames
+	Send      uint64 // failed writes
+	Unhandled uint64 // ASDUs the station does not answer
+	OtherCA   uint64 // ASDUs for another common address
+	Changes   uint64 // change events emitted
+	Rejected  uint64 // requests answered with a negative confirmation
+	Dropped   uint64 // frames dropped by the priority queue
+}
+
+// Outstation is a controlled station: it owns a point table, answers
+// interrogation, executes telecontrol and emits change events.
+type Outstation struct {
+	link  link.Conn
+	store *Store
+	queue *Queue
+	opts  OutstationOptions
+
+	interrogation *interrogator
+	commands      *Controller
+	clock         *clockSync
+
+	mu        sync.Mutex
+	lastClock ClockResult
+	eoInit    bool // M_EI_NA_1 sent for the current session
+
+	recv      atomic.Uint64
+	sent      atomic.Uint64
+	decodeErr atomic.Uint64
+	sendErr   atomic.Uint64
+	unhandled atomic.Uint64
+	otherCA   atomic.Uint64
+	changes   atomic.Uint64
+	rejected  atomic.Uint64
+
+	cancel context.CancelFunc
+	done   chan struct{}
+	once   sync.Once
+}
+
+// NewOutstation wires a controlled station to a link. The point table starts
+// empty: call Add on Store before Start.
+func NewOutstation(l link.Conn, o OutstationOptions) (*Outstation, error) {
+	if l == nil {
+		return nil, errors.New("station: outstation needs a link")
+	}
+	if !o.Fields.Valid() {
+		o.Fields = iec.IEC104Fields()
+	}
+	if o.SendTimeout <= 0 {
+		o.SendTimeout = DefaultSendTimeout
+	}
+	store := NewStore(o.FeedSize)
+	out := &Outstation{
+		link:          l,
+		store:         store,
+		queue:         NewQueue(o.QueueSize),
+		opts:          o,
+		interrogation: &interrogator{},
+		clock:         newClockSync(o.Clock),
+		done:          make(chan struct{}),
+	}
+	out.commands = NewController(o.Command, store.Get)
+	return out, nil
+}
+
+// Store exposes the point table the device model writes to.
+func (o *Outstation) Store() *Store { return o.store }
+
+// Stats returns a snapshot of the counters.
+func (o *Outstation) Stats() Stats {
+	return Stats{
+		Recv:      o.recv.Load(),
+		Sent:      o.sent.Load(),
+		Decode:    o.decodeErr.Load(),
+		Send:      o.sendErr.Load(),
+		Unhandled: o.unhandled.Load(),
+		OtherCA:   o.otherCA.Load(),
+		Changes:   o.changes.Load(),
+		Rejected:  o.rejected.Load(),
+		Dropped:   o.queue.Dropped(),
+	}
+}
+
+// LastClock reports the outcome of the last clock synchronisation request.
+func (o *Outstation) LastClock() ClockResult {
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	return o.lastClock
+}
+
+// InterrogationInProgress reports whether an answer is still being delivered.
+func (o *Outstation) InterrogationInProgress() bool { return o.interrogation.inProgress() }
+
+// Start brings the link up and runs the dispatcher until Close or ctx ends.
+func (o *Outstation) Start(ctx context.Context) error {
+	if err := o.link.Start(ctx); err != nil {
+		return fmt.Errorf("station: outstation start: %w", err)
+	}
+	runCtx, cancel := context.WithCancel(ctx)
+	o.mu.Lock()
+	o.cancel = cancel
+	o.mu.Unlock()
+	go o.run(runCtx)
+	return nil
+}
+
+// Close stops the dispatcher and closes the link. It is idempotent.
+func (o *Outstation) Close() error {
+	o.once.Do(func() {
+		o.mu.Lock()
+		cancel := o.cancel
+		o.mu.Unlock()
+		if cancel == nil {
+			return // Start never succeeded, so no dispatcher runs
+		}
+		cancel()
+		<-o.done
+	})
+	return o.link.Close()
+}
+
+// Handle answers one inbound ASDU and returns the frames to send, in order. It
+// is the whole station semantics without a link: the caller queues the frames
+// and runs their Release hooks. A confirmed command is applied to the point
+// table here and reaches the wire as an ordinary change event.
+func (o *Outstation) Handle(a *iec.ASDU) []Frame {
+	switch {
+	case a.Type == iec.CICNA1:
+		return o.answerInterrogation(a)
+	case a.Type == iec.CCSNA1:
+		return o.answerClockSync(a)
+	case a.Type.IsCommand():
+		return o.answerCommand(a)
+	default:
+		o.unhandled.Add(1)
+		return nil
+	}
+}
+
+// answerInterrogation builds the interrogation answer and holds the guard until
+// the termination frame leaves the queue.
+func (o *Outstation) answerInterrogation(a *iec.ASDU) []Frame {
+	qoi, err := interrogationQOI(a)
+	if err != nil {
+		return o.rejectInterrogation(a, qoi)
+	}
+	if !o.interrogation.begin() {
+		return o.rejectInterrogation(a, qoi)
+	}
+	frames, err := BuildInterrogationAnswer(o.store.Snapshot(), qoi, o.opts.CA,
+		o.opts.Fields, o.opts.Interrogation, o.interrogation.end)
+	if err != nil {
+		o.interrogation.end()
+		return o.rejectInterrogation(a, qoi)
+	}
+	return frames
+}
+
+// rejectInterrogation answers an interrogation negatively, which is what an
+// in-progress answer, an unknown qualifier or an encoding failure get.
+func (o *Outstation) rejectInterrogation(a *iec.ASDU, qoi uint8) []Frame {
+	o.rejected.Add(1)
+	obj := iec.Object(&iec.Interrogation{IOA: 0, QOI: qoi})
+	if len(a.Objects) == 1 {
+		obj = a.Objects[0]
+	}
+	return []Frame{{ASDU: confirmASDU(o.opts.CA, iec.CICNA1, obj, iec.COTActivationConfirm, true),
+		Prio: PrioInterrogation}}
+}
+
+// answerClockSync applies the configured clock policy.
+func (o *Outstation) answerClockSync(a *iec.ASDU) []Frame {
+	obj, requested, err := clockSyncObject(a)
+	if err != nil {
+		o.unhandled.Add(1)
+		return nil
+	}
+	res, err := o.clock.handle(requested)
+	o.mu.Lock()
+	o.lastClock = res
+	o.mu.Unlock()
+	return []Frame{{ASDU: confirmASDU(o.opts.CA, iec.CCSNA1, obj, iec.COTActivationConfirm, err != nil),
+		Prio: PrioClock}}
+}
+
+// answerCommand runs the telecontrol state machine and applies a confirmed
+// command to the point table.
+func (o *Outstation) answerCommand(a *iec.ASDU) []Frame {
+	frames, applied, _ := o.commands.Handle(a)
+	if applied != nil {
+		// A rejected command never reaches this branch, so the point is
+		// untouched exactly when the confirmation is negative.
+		_ = o.store.Set(*applied)
+	}
+	return frames
+}
+
+// run is the dispatcher: it reads link events, answers, and drains the queue.
+func (o *Outstation) run(ctx context.Context) {
+	defer close(o.done)
+	o.enqueueInitialised()
+	o.flush(ctx)
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case ev, ok := <-o.link.Recv():
+			if !ok {
+				return
+			}
+			o.onEvent(ev)
+			o.flush(ctx)
+		case change, ok := <-o.store.Changes():
+			if !ok {
+				return
+			}
+			o.enqueueChange(change)
+			o.flush(ctx)
+		}
+	}
+}
+
+// onEvent handles one link event.
+func (o *Outstation) onEvent(ev link.Event) {
+	switch ev.Kind {
+	case link.EventData:
+		o.onPDU(ev.PDU)
+	case link.EventLinkUp, link.EventTransferStarted:
+		o.enqueueInitialised()
+	case link.EventLinkDown:
+		o.mu.Lock()
+		o.eoInit = false
+		o.mu.Unlock()
+	}
+}
+
+// onPDU decodes one application data unit and queues the answer.
+func (o *Outstation) onPDU(pdu []byte) {
+	a, err := iec.Decode(pdu, o.opts.Fields)
+	if err != nil {
+		o.decodeErr.Add(1)
+		return
+	}
+	o.recv.Add(1)
+	if o.opts.OnASDU != nil {
+		o.opts.OnASDU(a)
+	}
+	if o.opts.CA != 0 && a.CA != o.opts.CA {
+		o.otherCA.Add(1)
+		return
+	}
+	for _, f := range o.Handle(a) {
+		o.queue.Push(f)
+	}
+}
+
+// enqueueInitialised sends M_EI_NA_1 once per session.
+func (o *Outstation) enqueueInitialised() {
+	o.mu.Lock()
+	if o.eoInit {
+		o.mu.Unlock()
+		return
+	}
+	o.eoInit = true
+	o.mu.Unlock()
+	o.queue.Push(Frame{
+		ASDU: &iec.ASDU{
+			Type: iec.MEINA1,
+			Cause: iec.Cause{
+				Reason: iec.COTInitialized,
+			},
+			CA:      o.opts.CA,
+			Objects: []iec.Object{&iec.EndOfInit{IOA: 0, Cause: 0}},
+		},
+		Prio: PrioEndOfInit,
+	})
+}
+
+// enqueueChange turns one store change into a spontaneous data frame. The
+// sequence bit marks a change-of-state block; the cause is spontaneous.
+func (o *Outstation) enqueueChange(c Change) {
+	o.changes.Add(1)
+	tagged := o.opts.Interrogation.Timestamped
+	value := c.Point.Value
+	if tagged {
+		value = stampValue(value, c.Point.TS)
+	}
+	a := &iec.ASDU{
+		Type: c.Point.Kind.typeID(tagged),
+		Cause: iec.Cause{
+			Reason: iec.COTSpontaneous,
+		},
+		CA:      o.opts.CA,
+		SQ:      true,
+		Objects: []iec.Object{value.(iec.Object)},
+	}
+	o.queue.Push(Frame{ASDU: a, Prio: PrioChange})
+}
+
+// flush sends everything queued, most important first.
+func (o *Outstation) flush(ctx context.Context) {
+	for {
+		f, ok := o.queue.Pop()
+		if !ok {
+			return
+		}
+		o.send(ctx, f)
+	}
+}
+
+// send encodes and writes one frame, then runs its release hook.
+func (o *Outstation) send(ctx context.Context, f Frame) {
+	defer func() {
+		if f.Release != nil {
+			f.Release()
+		}
+	}()
+	pdu, err := f.ASDU.Encode(o.opts.Fields)
+	if err != nil {
+		o.sendErr.Add(1)
+		return
+	}
+	wctx, cancel := context.WithTimeout(ctx, o.opts.SendTimeout)
+	defer cancel()
+	if err := o.link.Send(wctx, pdu, o.sendOptions(f.Prio)); err != nil {
+		o.sendErr.Add(1)
+		return
+	}
+	o.sent.Add(1)
+}
+
+// sendOptions maps the priority to the 101 send class.
+func (o *Outstation) sendOptions(p Priority) link.SendOptions {
+	return link.SendOptions{Class: p.Class(), Addr: o.opts.LinkAddr}
+}
+
+// interrogationQOI extracts the qualifier of interrogation from a request.
+func interrogationQOI(a *iec.ASDU) (uint8, error) {
+	if len(a.Objects) != 1 {
+		return 0, fmt.Errorf("%w: %d objects", ErrBadCommand, len(a.Objects))
+	}
+	obj, ok := a.Objects[0].(*iec.Interrogation)
+	if !ok {
+		return 0, fmt.Errorf("%w: %T", ErrBadCommand, a.Objects[0])
+	}
+	return obj.QOI, nil
+}
