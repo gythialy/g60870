@@ -63,7 +63,7 @@ func TestDownloadFileMaster(t *testing.T) {
 	for _, b := range data {
 		sum += b
 	}
-	go pushNoT(conn, m.opts.Fields, &iec.ASDU{Type: iec.FSRNA1, Cause: iec.Cause{Reason: iec.COTActivationConfirm}, CA: 1,
+	go pushOnRequest(conn, m.opts.Fields, &iec.ASDU{Type: iec.FSRNA1, Cause: iec.Cause{Reason: iec.COTActivationConfirm}, CA: 1,
 		Objects: []iec.Object{&iec.FileSectionReady{IOA: 7, NOF: 1, NOS: 1, LOS: uint32(len(data))}}})
 	go func() {
 		time.Sleep(20 * time.Millisecond)
@@ -127,7 +127,7 @@ func TestUploadFileMaster(t *testing.T) {
 
 func TestDownloadFileChecksumMismatch(t *testing.T) {
 	m, conn := newStartedMaster(t, MasterOptions{CA: 1, Timeout: time.Second})
-	go pushNoT(conn, m.opts.Fields, &iec.ASDU{Type: iec.FSRNA1, Cause: iec.Cause{Reason: iec.COTActivationConfirm}, CA: 1,
+	go pushOnRequest(conn, m.opts.Fields, &iec.ASDU{Type: iec.FSRNA1, Cause: iec.Cause{Reason: iec.COTActivationConfirm}, CA: 1,
 		Objects: []iec.Object{&iec.FileSectionReady{IOA: 7, NOF: 1, NOS: 1, LOS: 3}}})
 	go func() {
 		time.Sleep(20 * time.Millisecond)
@@ -194,7 +194,7 @@ func TestFileDirectoryTimeout(t *testing.T) {
 
 func TestDownloadFileSelectRefused(t *testing.T) {
 	m, conn := newStartedMaster(t, MasterOptions{CA: 1, Timeout: time.Second})
-	go pushNoT(conn, m.opts.Fields, &iec.ASDU{Type: iec.FAFNA1, Cause: iec.Cause{Reason: iec.COTActivationConfirm, PN: true}, CA: 1,
+	go pushOnRequest(conn, m.opts.Fields, &iec.ASDU{Type: iec.FAFNA1, Cause: iec.Cause{Reason: iec.COTActivationConfirm, PN: true}, CA: 1,
 		Objects: []iec.Object{&iec.FileAck{IOA: 7}}})
 	if _, err := m.DownloadFile(t.Context(), 7); err == nil {
 		t.Fatal("expected a refusal")

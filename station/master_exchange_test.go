@@ -58,7 +58,7 @@ func TestExchangeReturnsTheMatchingAnswer(t *testing.T) {
 	answer := &iec.ASDU{Type: iec.MSPNA1, Cause: iec.Cause{Reason: iec.COTRequest}, CA: 1,
 		Objects: []iec.Object{&iec.SinglePoint{IOA: 7, Val: true}}}
 
-	go pushNoT(conn, m.opts.Fields, answer)
+	go pushOnRequest(conn, m.opts.Fields, answer)
 	got, err := m.Exchange(t.Context(), req, func(a *iec.ASDU) bool { return a.Type == iec.MSPNA1 && a.CA == 1 })
 	if err != nil {
 		t.Fatalf("exchange: %v", err)
@@ -152,7 +152,7 @@ func TestReadReturnsTheObject(t *testing.T) {
 	m, conn := newStartedMaster(t, MasterOptions{CA: 1, Timeout: time.Second})
 	answer := &iec.ASDU{Type: iec.MSPNA1, Cause: iec.Cause{Reason: iec.COTRequest}, CA: 1,
 		Objects: []iec.Object{&iec.SinglePoint{IOA: 7, Val: true}}}
-	go pushNoT(conn, m.opts.Fields, answer)
+	go pushOnRequest(conn, m.opts.Fields, answer)
 	got, err := m.Read(t.Context(), 7)
 	if err != nil {
 		t.Fatalf("read: %v", err)
@@ -176,7 +176,7 @@ func TestReadMapsNegativeAnswers(t *testing.T) {
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
 			m, conn := newStartedMaster(t, MasterOptions{CA: 1, Timeout: time.Second})
-			go pushNoT(conn, m.opts.Fields, c.a)
+			go pushOnRequest(conn, m.opts.Fields, c.a)
 			if _, err := m.Read(t.Context(), 7); !errors.Is(err, c.want) {
 				t.Fatalf("want %v, got %v", c.want, err)
 			}
@@ -188,7 +188,7 @@ func TestReadIgnoresOtherAddresses(t *testing.T) {
 	m, conn := newStartedMaster(t, MasterOptions{CA: 1, Timeout: 200 * time.Millisecond})
 	other := &iec.ASDU{Type: iec.MSPNA1, Cause: iec.Cause{Reason: iec.COTRequest}, CA: 1,
 		Objects: []iec.Object{&iec.SinglePoint{IOA: 8, Val: true}}}
-	go pushNoT(conn, m.opts.Fields, other)
+	go pushOnRequest(conn, m.opts.Fields, other)
 	if _, err := m.Read(t.Context(), 7); !errors.Is(err, ErrInitTimeout) {
 		t.Fatalf("want ErrInitTimeout, got %v", err)
 	}
@@ -205,6 +205,7 @@ func TestCounterInterrogateCollectsUntilTerm(t *testing.T) {
 	term := &iec.ASDU{Type: iec.CCINA1, Cause: iec.Cause{Reason: iec.COTActivationTerminated}, CA: 1,
 		Objects: []iec.Object{&iec.CounterInterrogation{QCC: 5}}}
 	go func() {
+		waitSent(conn)
 		for _, a := range []*iec.ASDU{act, first, second, term} {
 			pushNoT(conn, m.opts.Fields, a)
 		}
@@ -229,7 +230,7 @@ func TestCounterInterrogateNegativeConfirmation(t *testing.T) {
 	m, conn := newStartedMaster(t, MasterOptions{CA: 1, Timeout: time.Second})
 	neg := &iec.ASDU{Type: iec.CCINA1, Cause: iec.Cause{Reason: iec.COTActivationConfirm, PN: true}, CA: 1,
 		Objects: []iec.Object{&iec.CounterInterrogation{QCC: 5}}}
-	go pushNoT(conn, m.opts.Fields, neg)
+	go pushOnRequest(conn, m.opts.Fields, neg)
 	if _, err := m.CounterInterrogate(t.Context(), 5); !errors.Is(err, ErrRefused) {
 		t.Fatalf("want ErrRefused, got %v", err)
 	}
@@ -262,7 +263,7 @@ func TestSetParameterEncodesTheKind(t *testing.T) {
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
 			m, conn := newStartedMaster(t, MasterOptions{CA: 1, Timeout: time.Second})
-			go pushNoT(conn, m.opts.Fields, &iec.ASDU{Type: c.typ, Cause: iec.Cause{Reason: iec.COTActivationConfirm}, CA: 1,
+			go pushOnRequest(conn, m.opts.Fields, &iec.ASDU{Type: c.typ, Cause: iec.Cause{Reason: iec.COTActivationConfirm}, CA: 1,
 				Objects: []iec.Object{&iec.Parameter{IOA: 7}}})
 			if err := m.SetParameter(t.Context(), 7, c.v); err != nil {
 				t.Fatalf("set: %v", err)
@@ -283,7 +284,7 @@ func TestSetParameterNegativeConfirmation(t *testing.T) {
 	m, conn := newStartedMaster(t, MasterOptions{CA: 1, Timeout: time.Second})
 	neg := &iec.ASDU{Type: iec.PMENA1, Cause: iec.Cause{Reason: iec.COTActivationConfirm, PN: true}, CA: 1,
 		Objects: []iec.Object{&iec.Parameter{IOA: 7}}}
-	go pushNoT(conn, m.opts.Fields, neg)
+	go pushOnRequest(conn, m.opts.Fields, neg)
 	err := m.SetParameter(t.Context(), 7, iec.ParameterValue{Kind: iec.KindNormalized})
 	if !errors.Is(err, ErrRefused) {
 		t.Fatalf("want ErrRefused, got %v", err)
@@ -294,7 +295,7 @@ func TestReadParameterRejectsNonParameter(t *testing.T) {
 	m, conn := newStartedMaster(t, MasterOptions{CA: 1, Timeout: time.Second})
 	answer := &iec.ASDU{Type: iec.MSPNA1, Cause: iec.Cause{Reason: iec.COTRequest}, CA: 1,
 		Objects: []iec.Object{&iec.SinglePoint{IOA: 7, Val: true}}}
-	go pushNoT(conn, m.opts.Fields, answer)
+	go pushOnRequest(conn, m.opts.Fields, answer)
 	if _, err := m.ReadParameter(t.Context(), 7); !errors.Is(err, ErrNotParameter) {
 		t.Fatalf("want ErrNotParameter, got %v", err)
 	}
@@ -302,7 +303,7 @@ func TestReadParameterRejectsNonParameter(t *testing.T) {
 
 func TestActivateParameter(t *testing.T) {
 	m, conn := newStartedMaster(t, MasterOptions{CA: 1, Timeout: time.Second})
-	go pushNoT(conn, m.opts.Fields, &iec.ASDU{Type: iec.PACNA1, Cause: iec.Cause{Reason: iec.COTActivationConfirm}, CA: 1,
+	go pushOnRequest(conn, m.opts.Fields, &iec.ASDU{Type: iec.PACNA1, Cause: iec.Cause{Reason: iec.COTActivationConfirm}, CA: 1,
 		Objects: []iec.Object{&iec.ParameterActivation{IOA: 7, QPA: 2}}})
 	if err := m.ActivateParameter(t.Context(), 7, 2); err != nil {
 		t.Fatalf("activate: %v", err)
@@ -311,4 +312,25 @@ func TestActivateParameter(t *testing.T) {
 	if sent.Type != iec.PACNA1 {
 		t.Fatalf("type = %s", sent.Type)
 	}
+}
+
+// waitSent blocks until the master has written one frame, so a scripted
+// response cannot race ahead of the waiter registration.
+func waitSent(conn *fakeConn) {
+	deadline := time.Now().Add(2 * time.Second)
+	for time.Now().Before(deadline) {
+		conn.mu.Lock()
+		n := len(conn.sent)
+		conn.mu.Unlock()
+		if n > 0 {
+			return
+		}
+		time.Sleep(time.Millisecond)
+	}
+	panic("no frame sent")
+}
+
+func pushOnRequest(conn *fakeConn, fl iec.FieldLengths, a *iec.ASDU) {
+	waitSent(conn)
+	pushNoT(conn, fl, a)
 }
