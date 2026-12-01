@@ -329,7 +329,7 @@ status: experimental / WIP
 | ID | Layer | Content | Covers F-IDs | Gate |
 | -- | ----- | ------- | ------------ | ---- |
 | T1 | Vector tests | Byte-exact assertions against standard figure vectors (101 tables 2/4, 104 figures 6–8, guideline sample frames) | F1.1–F1.5, F3.1, F4.1 | 100% pass; a missing vector means "not covered" |
-| T2 | Property / fuzz | `FuzzASDU`, `FuzzFT12`, `FuzzAPCI`: round-trip equality, no panic, no out-of-bounds | F1.6, F3.1, F4.1 | 30 s per target, every CI run |
+| T2 | Property / fuzz | `FuzzDecode` (`iec`), `FuzzParse` (`apci`), `FuzzReadFrame` (`ft12`): round-trip equality, no panic, no out-of-bounds | F1.6, F3.1, F4.1 | Seed corpus on every CI run; `make fuzz` for 30 s per target |
 | T3 | Codec negatives | Short frame, unknown COT, N vs payload mismatch, non-consecutive SQ, illegal time tag | F1.*, F2 | At least one case per error code |
 | T4 | State machine | Controllable clock + `net.Pipe`: t1/t2/t3, k/w saturation, sequence wraparound, STARTDT/STOPDT, TESTFR, unknown-type mirroring | F3.2–F3.5, F5.1 | Branch coverage ≥ 90% for apci/ft12/station |
 | T5 | Simulated serial | PTY pair (`serial.Sim()`) for every 101 scenario; frame-gap timing; RS-485 DE transitions against a recording controller. No physical port is ever required | F4.1, F4.5, F4.6, F5.2 | Runs everywhere; falls back to `net.Pipe` when PTY is unavailable |

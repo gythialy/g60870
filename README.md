@@ -18,7 +18,7 @@ layer between both protocols.
 
 **IEC 60870-5-104**
 - I/S/U frames, 15-bit sequence numbers, k/w windows
-- t0/t1/t2/t3 timers, STARTDT/STOPDT/TESTFR
+- t1/t2/t3 timers, STARTDT/STOPDT/TESTFR
 - Configurable strict/lenient handling of sequence gaps and unknown type IDs
 - TLS, including client certificate authentication
 
@@ -26,8 +26,10 @@ layer between both protocols.
 - FT1.2 framing: single character, fixed and variable frames, MOD 256 checksum
 - Balanced and unbalanced transmission, selected by configuration
 - FCB/FCV duplicate detection and retransmission, class 1 / class 2 data, ACD/DFC
-- Multi-drop polling over one serial line, one logical link per station address
-- Serial port, raw-TCP serial gateway, and a pseudo-terminal simulator
+- Multi-drop polling over one line, one logical link per station address
+- Any `io.ReadWriter` as the line, plus a pseudo-terminal simulator
+  (`transport/serial.Sim`) so 101 runs without hardware; a serial-port driver and a
+  raw-TCP serial gateway are not implemented yet
 
 **Application layer**
 - Type IDs 1–127, private and extension types 128–255 with a registration hook
@@ -45,7 +47,7 @@ layer between both protocols.
 - Dual-network redundancy: two planes, one active, probe without data transfer,
   re-interrogation after failover
 - Non-blocking frame capture: bounded ring, rotating record files, replay
-- Structured logging, frame trace and counters
+- Structured logging in the 104 session (`log/slog`), frame trace and counters
 - Profiles for IEC and Chinese grid defaults, every value overridable
 
 ## Install
