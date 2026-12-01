@@ -6,7 +6,11 @@ section for the release that contains it. Design rationale for the behaviour bel
 in [`docs/design/architecture.md`](docs/design/architecture.md); measured performance
 is in [`docs/design/performance-baseline.md`](docs/design/performance-baseline.md).
 
-## Unreleased
+## v0.2.0 — 2026-12-01
+
+Second release. Counter freeze and reset through C_CI_NA_1, refusals reported at the
+frame instead of at T1, streamed file transfer with files named by their NOF, and a link
+layer that can carry a two-octet address.
 
 ### Added
 
