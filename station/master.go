@@ -9,6 +9,7 @@ import (
 
 	"github.com/gythialy/g60870/iec"
 	"github.com/gythialy/g60870/link"
+	"github.com/gythialy/g60870/profile"
 )
 
 // Initialisation step names carried by InitError.
@@ -56,14 +57,25 @@ const (
 	Proto101
 )
 
+// InitStep names one step of Master.Start's initialisation sequence. It is a
+// string so the existing Step* constants can be used directly and InitError.Step
+// stays comparable.
+type InitStep string
+
 // MasterOptions configures a controlling station.
 type MasterOptions struct {
 	// CA is the common address of the controlled station.
 	CA uint16
-	// Fields fixes the ASDU header widths. Zero uses the IEC 104 defaults.
+	// Fields fixes the ASDU header widths. Zero resolves from Profile.
 	Fields iec.FieldLengths
+	// Profile supplies defaults for the field widths and timers. Zero means
+	// profile.IEC104.
+	Profile profile.Profile
 	// Protocol selects the initialisation sequence.
 	Protocol Protocol
+	// InitSteps overrides the initialisation sequence. Zero uses the
+	// protocol's default sequence.
+	InitSteps []InitStep
 	// Timeout bounds each exchanged request. Zero uses DefaultMasterTimeout.
 	Timeout time.Duration
 	// QOI is the interrogation qualifier used during initialisation.
@@ -114,8 +126,18 @@ func NewMaster(l link.Conn, o MasterOptions) (*Master, error) {
 	if l == nil {
 		return nil, errors.New("station: master needs a link")
 	}
-	if !o.Fields.Valid() {
-		o.Fields = iec.IEC104Fields()
+	if o.Profile == (profile.Profile{}) {
+		o.Profile = profile.IEC104
+	}
+	if err := o.Profile.Validate(); err != nil {
+		return nil, err
+	}
+	if o.Fields == (iec.FieldLengths{}) {
+		o.Fields = o.Profile.Fields()
+	} else {
+		if err := o.Fields.Validate(); err != nil {
+			return nil, err
+		}
 	}
 	if o.QOI == 0 {
 		o.QOI = QOIStation
@@ -127,26 +149,42 @@ func NewMaster(l link.Conn, o MasterOptions) (*Master, error) {
 // for 104; link reset and interrogation for 101. The failing step is named.
 func (m *Master) Start(ctx context.Context) error {
 	m.begin(ctx)
-	if err := m.l.Start(ctx); err != nil {
-		return &InitError{Step: m.startStep(), Err: err}
+	steps := m.opts.InitSteps
+	if len(steps) == 0 {
+		if m.opts.Protocol == Proto101 {
+			steps = []InitStep{StepLinkReset, StepInterrogation}
+		} else {
+			steps = []InitStep{StepStartDT, StepInterrogation}
+			if !m.opts.SkipClockSync {
+				steps = append(steps, StepClockSync)
+			}
+		}
 	}
-	if err := m.Interrogate(ctx, m.opts.QOI); err != nil {
-		return &InitError{Step: StepInterrogation, Err: err}
-	}
-	if m.opts.Protocol == Proto104 && !m.opts.SkipClockSync {
-		if err := m.ClockSync(ctx, time.Now()); err != nil {
-			return &InitError{Step: StepClockSync, Err: err}
+	for _, step := range steps {
+		stepCtx := ctx
+		var cancel context.CancelFunc
+		if m.opts.Timeout > 0 {
+			stepCtx, cancel = context.WithTimeout(ctx, m.opts.Timeout)
+		}
+		var err error
+		switch InitStep(step) {
+		case StepStartDT, StepLinkReset:
+			err = m.l.Start(stepCtx)
+		case StepInterrogation:
+			err = m.Interrogate(stepCtx, m.opts.QOI)
+		case StepClockSync:
+			err = m.ClockSync(stepCtx, time.Now())
+		default:
+			// Unknown step: skip, so callers can compose custom markers.
+		}
+		if cancel != nil {
+			cancel()
+		}
+		if err != nil {
+			return &InitError{Step: string(step), Err: err}
 		}
 	}
 	return nil
-}
-
-// startStep names the link start step for the configured protocol.
-func (m *Master) startStep() string {
-	if m.opts.Protocol == Proto101 {
-		return StepLinkReset
-	}
-	return StepStartDT
 }
 
 // Close stops the dispatcher and closes the link. It is idempotent.

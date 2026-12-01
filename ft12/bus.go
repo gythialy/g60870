@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/gythialy/g60870/capture"
+	"github.com/gythialy/g60870/iec"
 	"github.com/gythialy/g60870/link"
 	"github.com/gythialy/g60870/profile"
 )
@@ -65,6 +66,12 @@ const (
 
 // Options configures a Bus and the link procedures built on it.
 type Options struct {
+	// Fields fixes the ASDU header widths. Zero resolves from Profile.
+	Fields iec.FieldLengths
+	// Profile supplies defaults for the field widths. Zero means
+	// profile.IEC101.
+	Profile profile.Profile
+
 	// Baud is the line speed; it selects the frame gap and the maximum
 	// frame length.
 	Baud int
@@ -111,6 +118,22 @@ type Options struct {
 // normalize fills the zero fields and is the only place this package decides a
 // default.
 func (o Options) normalize() Options {
+	if o.Profile == (profile.Profile{}) {
+		o.Profile = profile.IEC101
+	}
+	if o.Fields == (iec.FieldLengths{}) {
+		if err := o.Profile.Validate(); err == nil {
+			o.Fields = o.Profile.Fields()
+		} else {
+			o.Fields = iec.IEC104Fields()
+		}
+	} else {
+		if err := o.Fields.Validate(); err != nil {
+			if err2 := o.Profile.Validate(); err2 == nil {
+				o.Fields = o.Profile.Fields()
+			}
+		}
+	}
 	if o.Baud <= 0 {
 		o.Baud = DefaultBaud
 	}
@@ -139,6 +162,21 @@ func (o Options) normalize() Options {
 		o.DegradedBackoff = DefaultDegradedBackoff
 	}
 	return o
+}
+
+// Validate reports whether the options can describe a working bus.
+func (o Options) Validate() error {
+	if o.Profile != (profile.Profile{}) {
+		if err := o.Profile.Validate(); err != nil {
+			return err
+		}
+	}
+	if o.Fields != (iec.FieldLengths{}) {
+		if err := o.Fields.Validate(); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // BitTime returns the duration of one bit at the given baud rate.

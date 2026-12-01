@@ -42,6 +42,23 @@ func (e *ProtocolError) Error() string {
 	return fmt.Sprintf("apci: %s: %s", e.Fault, e.Detail)
 }
 
+// Is reports whether e matches target, so errors.Is works through wrapping.
+func (e *ProtocolError) Is(target error) bool {
+	if target == nil {
+		return e == nil
+	}
+	if pe, ok := target.(*ProtocolError); ok {
+		if e.Fault != pe.Fault {
+			return false
+		}
+		if pe.Detail != "" && e.Detail != pe.Detail {
+			return false
+		}
+		return true
+	}
+	return errors.Is(e.Unwrap(), target)
+}
+
 // Unwrap maps the fault to the sentinel callers can test with errors.Is.
 func (e *ProtocolError) Unwrap() error {
 	switch e.Fault {

@@ -502,3 +502,22 @@ func (r *FileReader) readFull(b []byte) error {
 		return fmt.Errorf("capture: read %s: %w", r.path, err)
 	}
 }
+
+// RecorderFromDir is a convenience that builds a Recorder writing into dir.
+// It uses the IEC 104 field widths by default.
+func RecorderFromDir(dir string) *Recorder {
+	fw, err := NewFileWriter(FileOptions{Dir: dir})
+	if err != nil {
+		return nil
+	}
+	r, err := NewRecorder(Options{Metadata: Metadata{
+		Proto:   "iec104",
+		Profile: "IEC 60870-5-104",
+		Fields:  iec.IEC104Fields(),
+	}}, fw)
+	if err != nil {
+		_ = fw.Close()
+		return nil
+	}
+	return r
+}

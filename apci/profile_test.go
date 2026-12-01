@@ -1,9 +1,11 @@
 package apci
 
 import (
+	"errors"
 	"testing"
 	"time"
 
+	"github.com/gythialy/g60870/iec"
 	"github.com/gythialy/g60870/profile"
 )
 
@@ -67,4 +69,23 @@ func TestOptionsFromProfileCopiesTheWindowsAndTimers(t *testing.T) {
 	if preset.K != profile.IEC104.K || preset.W != profile.IEC104.W {
 		t.Errorf("IEC104 windows = %d/%d", preset.K, preset.W)
 	}
+}
+
+func TestNormalizeRejectsInvalidProfileAndFields(t *testing.T) {
+	if _, err := (Options{Profile: profile.IEC104.With(profile.WithWindows(4, 8))}).normalize(); err == nil {
+		t.Fatal("expected error for invalid profile")
+	}
+	if _, err := (Options{Fields: iec.FieldLengths{COT: 3, CA: 2, IOA: 3}}).normalize(); err == nil {
+		t.Fatal("expected error for invalid fields")
+	}
+}
+
+func TestProtocolErrorIs(t *testing.T) {
+	e := &ProtocolError{Fault: faultBadLength, Detail: "x"}
+	target := &ProtocolError{Fault: faultBadLength}
+	if !errors.Is(e, target) {
+		t.Fatal("Is should match by fault")
+	}
+	// iec errors import needed? use errors
+	_ = errors.New
 }

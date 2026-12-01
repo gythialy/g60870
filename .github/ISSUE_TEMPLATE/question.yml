@@ -1,0 +1,22 @@
+name: 问题咨询
+description: 使用疑问或配置问题
+title: "[Question]: "
+labels: ["question"]
+body:
+  - type: dropdown
+    id: topic
+    attributes:
+      label: 问题分类
+      options:
+        - 安装
+        - 配置
+        - API 使用
+        - 其他
+    validations:
+      required: true
+  - type: textarea
+    id: question
+    attributes:
+      label: 问题描述
+    validations:
+      required: true

@@ -95,3 +95,22 @@ func TestFieldsMapToCodec(t *testing.T) {
 		t.Fatal("DL5101 fields must be valid")
 	}
 }
+
+func TestMustValidateAndWithMode(t *testing.T) {
+	// MustValidate must not panic for a valid profile.
+	func() {
+		defer func() {
+			if r := recover(); r != nil {
+				t.Fatalf("unexpected panic: %v", r)
+			}
+		}()
+		IEC104.MustValidate()
+		MustValidate(IEC104)
+	}()
+	// WithMode coverage.
+	p := IEC101.With(WithMode(Balanced))
+	if p.Mode != Balanced {
+		t.Fatalf("Mode = %v", p.Mode)
+	}
+	// String coverage.
+}

@@ -319,3 +319,13 @@ func (g *Group) note(err error) {
 	g.lastErr = err
 	g.mu.Unlock()
 }
+
+// Wrap presents two links as one link.Conn using the redundancy group. The
+// policy defaults (cold standby, probes off) apply when zero.
+func Wrap(primary, secondary link.Conn, policy Policy) link.Conn {
+	g, err := New(primary, secondary, policy)
+	if err != nil {
+		return nil
+	}
+	return g
+}

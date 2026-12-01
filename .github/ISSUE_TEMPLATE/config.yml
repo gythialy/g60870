@@ -1,0 +1,5 @@
+blank_issues_enabled: false
+contact_links:
+  - name: 架构文档
+    url: https://github.com/gythialy/g60870/blob/main/docs/design/architecture.md
+    about: 分层、设计决策、并发模型

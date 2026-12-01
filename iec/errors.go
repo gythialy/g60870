@@ -43,6 +43,29 @@ func (e *ProtocolError) Error() string {
 	return fmt.Sprintf("iec: %s: %s: %s", e.Layer, e.Fault, e.Detail)
 }
 
+// Is reports whether e matches target, so errors.Is works through wrapping.
+func (e *ProtocolError) Is(target error) bool {
+	if target == nil {
+		return e == nil
+	}
+	if pe, ok := target.(*ProtocolError); ok {
+		if e.Fault != pe.Fault {
+			return false
+		}
+		if pe.Layer != "" && e.Layer != pe.Layer {
+			return false
+		}
+		if pe.Type != 0 && e.Type != pe.Type {
+			return false
+		}
+		if pe.Detail != "" && e.Detail != pe.Detail {
+			return false
+		}
+		return true
+	}
+	return errors.Is(e.Unwrap(), target)
+}
+
 func (e *ProtocolError) Unwrap() error {
 	switch e.Fault {
 	case "short frame":

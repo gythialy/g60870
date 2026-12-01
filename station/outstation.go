@@ -10,6 +10,7 @@ import (
 
 	"github.com/gythialy/g60870/iec"
 	"github.com/gythialy/g60870/link"
+	"github.com/gythialy/g60870/profile"
 )
 
 // DefaultSendTimeout bounds one outbound link write.
@@ -19,8 +20,11 @@ const DefaultSendTimeout = 5 * time.Second
 type OutstationOptions struct {
 	// CA is the common address this station answers.
 	CA uint16
-	// Fields fixes the ASDU header widths. Zero uses the IEC 104 defaults.
+	// Fields fixes the ASDU header widths. Zero resolves from Profile.
 	Fields iec.FieldLengths
+	// Profile supplies defaults for the field widths. Zero means
+	// profile.IEC104.
+	Profile profile.Profile
 	// QueueSize bounds the outbound priority queue. Zero uses 1024.
 	QueueSize int
 	// FeedSize bounds the point store change feed. Zero uses 256.
@@ -77,9 +81,10 @@ type Outstation struct {
 	changes   atomic.Uint64
 	rejected  atomic.Uint64
 
-	cancel context.CancelFunc
-	done   chan struct{}
-	once   sync.Once
+	cancel  context.CancelFunc
+	done    chan struct{}
+	once    sync.Once
+	started bool
 }
 
 // NewOutstation wires a controlled station to a link. The point table starts
@@ -88,8 +93,18 @@ func NewOutstation(l link.Conn, o OutstationOptions) (*Outstation, error) {
 	if l == nil {
 		return nil, errors.New("station: outstation needs a link")
 	}
-	if !o.Fields.Valid() {
-		o.Fields = iec.IEC104Fields()
+	if o.Profile == (profile.Profile{}) {
+		o.Profile = profile.IEC104
+	}
+	if err := o.Profile.Validate(); err != nil {
+		return nil, err
+	}
+	if o.Fields == (iec.FieldLengths{}) {
+		o.Fields = o.Profile.Fields()
+	} else {
+		if err := o.Fields.Validate(); err != nil {
+			return nil, err
+		}
 	}
 	if o.SendTimeout <= 0 {
 		o.SendTimeout = DefaultSendTimeout
@@ -143,10 +158,37 @@ func (o *Outstation) Start(ctx context.Context) error {
 	}
 	runCtx, cancel := context.WithCancel(ctx)
 	o.mu.Lock()
+	o.started = true
 	o.cancel = cancel
 	o.mu.Unlock()
 	go o.run(runCtx)
 	return nil
+}
+
+// Run brings the link up and runs the dispatcher until ctx is cancelled. It
+// blocks for the lifetime of ctx, draining events and applying changes.
+func (o *Outstation) Run(ctx context.Context) error {
+	o.mu.Lock()
+	already := o.started
+	o.mu.Unlock()
+	if !already {
+		if err := o.link.Start(ctx); err != nil {
+			return fmt.Errorf("station: outstation start: %w", err)
+		}
+		runCtx, cancel := context.WithCancel(ctx)
+		o.mu.Lock()
+		o.started = true
+		o.cancel = cancel
+		o.mu.Unlock()
+		o.run(runCtx)
+		return ctx.Err()
+	}
+	select {
+	case <-o.done:
+	case <-ctx.Done():
+		_ = o.Close()
+	}
+	return ctx.Err()
 }
 
 // Close stops the dispatcher and closes the link. It is idempotent.

@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/gythialy/g60870/capture"
+	"github.com/gythialy/g60870/iec"
 	"github.com/gythialy/g60870/link"
 	"github.com/gythialy/g60870/profile"
 )
@@ -31,6 +32,12 @@ const (
 // either gets a consistent set of parameters or is rejected at construction.
 // OptionsFromProfile is the explicit way to supply the profile values.
 type Options struct {
+	// Fields fixes the ASDU header widths. Zero resolves from Profile.
+	Fields iec.FieldLengths
+	// Profile supplies defaults for the field widths and timers. Zero means
+	// profile.IEC104.
+	Profile profile.Profile
+
 	// K is the send window: how many I frames may be unacknowledged before
 	// Send blocks.
 	K int
@@ -69,6 +76,19 @@ type Options struct {
 // normalize applies defaults and rejects combinations that cannot describe a
 // working session.
 func (o Options) normalize() (Options, error) {
+	if o.Profile == (profile.Profile{}) {
+		o.Profile = profile.IEC104
+	}
+	if err := o.Profile.Validate(); err != nil {
+		return o, err
+	}
+	if o.Fields == (iec.FieldLengths{}) {
+		o.Fields = o.Profile.Fields()
+	} else {
+		if err := o.Fields.Validate(); err != nil {
+			return o, err
+		}
+	}
 	if o.K == 0 {
 		o.K = profile.IEC104.K
 	}

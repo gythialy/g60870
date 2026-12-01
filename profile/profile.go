@@ -165,6 +165,17 @@ func (p Profile) Validate() error {
 	return nil
 }
 
+// MustValidate panics if p is invalid. It is a convenience for construction
+// sites that cannot return an error.
+func (p Profile) MustValidate() {
+	if err := p.Validate(); err != nil {
+		panic(err)
+	}
+}
+
+// MustValidate validates p and panics on failure.
+func MustValidate(p Profile) { p.MustValidate() }
+
 // WithT1 overrides t1.
 func WithT1(d time.Duration) Option { return func(p *Profile) { p.T1 = d } }
 

@@ -1,0 +1,46 @@
+name: 错误报告
+description: 模块异常、闪退或功能不生效
+title: "[Bug]: "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        提交前请先查阅[架构文档](https://github.com/gythialy/g60870/blob/main/docs/design/architecture.md)。
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: 问题描述
+      description: 实际发生了什么，期望的行为是什么
+    validations:
+      required: true
+  - type: textarea
+    id: reproduce
+    attributes:
+      label: 复现步骤
+      value: |
+        1.
+        2.
+        3.
+    validations:
+      required: true
+  - type: input
+    id: versions
+    attributes:
+      label: 环境版本
+      placeholder: "例如 Go 1.26 / g60870 vX.Y.Z"
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: 日志
+      description: 导出日志，隐去账号等隐私信息
+      render: shell
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: 提交前确认
+      options:
+        - label: 已确认启用状态与配置正确
+          required: true
