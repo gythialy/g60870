@@ -328,7 +328,11 @@ func TestBusEnforcesMaxFrameLen(t *testing.T) {
 
 // TestBusCloseStopsReader checks that Close ends the receive loop.
 func TestBusCloseStopsReader(t *testing.T) {
-	pair := serial.Sim()
+	// A pipe, not a PTY: closing a pseudo-terminal does not reliably interrupt
+	// a read that is already blocked inside it (Linux keeps it parked until
+	// data arrives), and this test is about Close ending the loop, not about
+	// the kernel's fd semantics.
+	pair := serial.SimPipe()
 	defer func() { _ = pair.Close() }()
 	bus := NewBus(pair.B, Options{Baud: 9600})
 	ch := bus.Recv() // start the reader before the writer exists

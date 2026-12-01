@@ -300,6 +300,13 @@ func (b *Bus) Close() error {
 	var err error
 	b.closeOnce.Do(func() {
 		close(b.done)
+		// Closing a pseudo-terminal does not interrupt a read that is already
+		// blocked inside it on Linux, so fail the pending read first when the
+		// transport can: otherwise Close returns while the reader stays parked
+		// until the peer happens to send something.
+		if dl, ok := b.rw.(interface{ SetReadDeadline(time.Time) error }); ok {
+			_ = dl.SetReadDeadline(time.Now())
+		}
 		if c, ok := b.rw.(io.Closer); ok {
 			err = c.Close()
 		}
