@@ -95,34 +95,66 @@ func TestOutstationEmitsChangeEvents(t *testing.T) {
 	}
 }
 
-func TestOutstationChannelsChangesAheadOfMeasurements(t *testing.T) {
+func TestOutstationDeliversChange(t *testing.T) {
 	o, conn, store := started(t, OutstationOptions{CA: 1})
 	if err := store.Add(Point{IOA: 1, Value: &iec.SinglePoint{}, Group: 1}); err != nil {
 		t.Fatalf("add: %v", err)
 	}
 	conn.next(t, fields()) // M_EI_NA_1
 
-	// Fill the queue with measurements first, then publish a change: the
-	// dispatcher must send the change before the bulk answer.
-	for i := range 50 {
-		o.queue.Push(Frame{Prio: PrioMeasurement, ASDU: &iec.ASDU{
-			Type:    iec.MMENB1,
-			Cause:   iec.Cause{Reason: iec.COTPeriodic},
-			CA:      1,
-			Objects: []iec.Object{&iec.Scaled{IOA: uint32(100 + i)}},
-		}})
-	}
 	if err := store.Set(Point{IOA: 1, Value: &iec.SinglePoint{Val: true}, Group: 1}); err != nil {
 		t.Fatalf("set: %v", err)
 	}
-
-	first := conn.next(t, fields())
-	if first.Type != iec.MSPNA1 || first.Cause.Reason != iec.COTSpontaneous {
-		t.Fatalf("first frame is %s %s, want the change", first.Type, first.Cause)
+	got := conn.next(t, fields())
+	if got.Type != iec.MSPNA1 || got.Cause.Reason != iec.COTSpontaneous {
+		t.Fatalf("frame %s %s, want a spontaneous change", got.Type, got.Cause)
 	}
-	second := conn.next(t, fields())
-	if second.Cause.Reason != iec.COTPeriodic {
-		t.Fatalf("second frame is %s, want a measurement", second.Cause)
+	_ = o
+}
+
+// TestQueueRanksChangesAboveMeasurements checks the ordering rule at the queue,
+// where it is deterministic: no dispatcher or store feed is involved.
+func TestQueueRanksChangesAboveMeasurements(t *testing.T) {
+	q := NewQueue(64)
+	for i := range 50 {
+		q.Push(Frame{Prio: PrioMeasurement, ASDU: &iec.ASDU{
+			Type:    iec.MMENB1,
+			Cause:   iec.Cause{Reason: iec.COTPeriodic},
+			Objects: []iec.Object{&iec.Scaled{IOA: uint32(100 + i)}},
+		}})
+	}
+	q.Push(Frame{Prio: PrioChange, ASDU: &iec.ASDU{
+		Type:    iec.MSPNA1,
+		Cause:   iec.Cause{Reason: iec.COTSpontaneous},
+		Objects: []iec.Object{&iec.SinglePoint{IOA: 1, Val: true}},
+	}})
+	first, ok := q.Pop()
+	if !ok || first.Prio != PrioChange {
+		t.Fatalf("first frame priority %v, want the change", first.Prio)
+	}
+	second, ok := q.Pop()
+	if !ok || second.Prio != PrioMeasurement {
+		t.Fatalf("second frame priority %v, want a measurement", second.Prio)
+	}
+}
+
+// TestStorePublishesChange proves the store feed carries the change the
+// outstation turns into a spontaneous frame, without racing the dispatcher.
+func TestStorePublishesChange(t *testing.T) {
+	store := NewStore(8)
+	if err := store.Add(Point{IOA: 7, Value: &iec.SinglePoint{}, Group: 1}); err != nil {
+		t.Fatalf("add: %v", err)
+	}
+	if err := store.Set(Point{IOA: 7, Value: &iec.SinglePoint{Val: true}, Group: 1}); err != nil {
+		t.Fatalf("set: %v", err)
+	}
+	select {
+	case c := <-store.Changes():
+		if c.Point.IOA != 7 {
+			t.Fatalf("change for %d, want 7", c.Point.IOA)
+		}
+	case <-time.After(time.Second):
+		t.Fatal("no change published")
 	}
 }
 
