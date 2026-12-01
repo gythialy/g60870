@@ -97,8 +97,7 @@ func NewRecorder(opts Options, sinks ...Sink) (*Recorder, error) {
 		}
 	}
 	for i, s := range sinks {
-		r.wg.Add(1)
-		go r.drain(s, r.ring.cursors[i])
+		r.wg.Go(func() { r.drain(s, r.ring.cursors[i]) })
 	}
 	return r, nil
 }
@@ -177,7 +176,6 @@ func (r *Recorder) Close() error {
 
 // drain delivers records to one sink until the recorder closes.
 func (r *Recorder) drain(s Sink, c *cursor) {
-	defer r.wg.Done()
 	for {
 		e, ok := r.ring.next(c)
 		if !ok {
