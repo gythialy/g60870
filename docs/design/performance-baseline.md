@@ -181,3 +181,26 @@ go test -run='^$' -bench=. -benchmem ./...
 Numbers are only comparable on the same machine and Go version; a container or
 a laptop with a different core count produces a different absolute level and
 only within-run ratios are meaningful.
+
+## Update 2026-12-01: encoder escape removed
+
+The encoder escaped through the extension-registry call inside `encodeValue`,
+which forced one heap allocation per frame. Registered types now take a separate
+`appendRegistered` path, and `DecodeInto` has the matching `decodeRegistered`
+split, so the hot path never hands a codec an indirect call.
+
+| Benchmark | before | after |
+| --- | --- | --- |
+| `AppendTo/single` | 18.70 ns, 24 B, 1 alloc | **16.08 ns, 0 B, 0 alloc** |
+| `AppendTo/127-sq` | 483.4 ns, 24 B, 1 alloc | **463.6 ns, 0 B, 0 alloc** |
+| `AppendTo/127` | 582.4 ns, 24 B, 1 alloc | **465.5 ns, 0 B, 0 alloc** |
+| `DecodeInto/single` | 29.70 ns, 72 B, 2 alloc | **21.76 ns, 24 B, 1 alloc** |
+| `DecodeInto/127` | 1387 ns, 3096 B, 128 alloc | **1366 ns, 3048 B, 127 alloc** |
+| `Decode/single` | 32.62 ns, 88 B, 3 alloc | **24.33 ns, 40 B, 2 alloc** |
+
+Gate status: encode is met. DecodeInto still allocates one object per object,
+because `[]Object` stores an interface value and every concrete object is boxed.
+Removing it needs caller-provided typed storage: an `Arena` with one slice per
+object type, reserved from the declared object count before decoding so the
+pointers stay valid. That is the next increment; the measurement above is the
+current truth, not an estimate.
