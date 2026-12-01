@@ -92,6 +92,9 @@ type Outstation struct {
 	uploadIOA  uint32
 	uploadName string
 	uploadData []byte
+
+	paramMu    sync.RWMutex
+	parameters map[uint32]*iec.Parameter
 }
 
 // NewOutstation wires a controlled station to a link. The point table starts
@@ -125,6 +128,7 @@ func NewOutstation(l link.Conn, o OutstationOptions) (*Outstation, error) {
 		interrogation: &interrogator{},
 		clock:         newClockSync(o.Clock),
 		done:          make(chan struct{}),
+		parameters:    make(map[uint32]*iec.Parameter),
 	}
 	out.commands = NewController(o.Command, store.Get)
 	return out, nil
@@ -233,6 +237,12 @@ func (o *Outstation) Handle(a *iec.ASDU) []Frame {
 		return o.appendUpload(a)
 	case a.Type == iec.FAFNA1:
 		return o.finishUpload(a)
+	case a.Type == iec.CCINA1:
+		return o.answerCounterInterrogation(a)
+	case a.Type == iec.PMENA1 || a.Type == iec.PMENB1 || a.Type == iec.PMENC1:
+		return o.answerParameter(a)
+	case a.Type == iec.PACNA1:
+		return o.answerParameterActivation(a)
 	case a.Type.IsCommand():
 		return o.answerCommand(a)
 	default:
@@ -295,6 +305,10 @@ func (o *Outstation) answerRead(a *iec.ASDU) []Frame {
 			Prio: PrioInterrogation}}
 	}
 	requested := a.Objects[0]
+	if p, ok := o.parameter(requested.Addr()); ok {
+		return []Frame{{ASDU: &iec.ASDU{Type: parameterType(p.Kind), Cause: iec.Cause{Reason: iec.COTRequest}, CA: o.opts.CA,
+			Objects: []iec.Object{p}}, Prio: PrioInterrogation}}
+	}
 	p, ok := o.store.Get(requested.Addr())
 	if !ok {
 		return []Frame{{ASDU: confirmASDU(o.opts.CA, iec.CRDNA1, requested, iec.COTUnknownObjectAddress, true),
