@@ -41,6 +41,8 @@ type OutstationOptions struct {
 	Clock ClockOptions
 	// OnASDU observes every successfully decoded inbound ASDU.
 	OnASDU func(*iec.ASDU)
+	// Files backs the file transfer types 120-127. Nil answers NO_DATA.
+	Files FileProvider
 }
 
 // Stats are outstation counters, read without locking.
@@ -85,6 +87,14 @@ type Outstation struct {
 	done    chan struct{}
 	once    sync.Once
 	started bool
+
+	fileMu     sync.Mutex
+	uploadIOA  uint32
+	uploadName string
+	uploadData []byte
+
+	paramMu    sync.RWMutex
+	parameters map[uint32]*iec.Parameter
 }
 
 // NewOutstation wires a controlled station to a link. The point table starts
@@ -118,6 +128,7 @@ func NewOutstation(l link.Conn, o OutstationOptions) (*Outstation, error) {
 		interrogation: &interrogator{},
 		clock:         newClockSync(o.Clock),
 		done:          make(chan struct{}),
+		parameters:    make(map[uint32]*iec.Parameter),
 	}
 	out.commands = NewController(o.Command, store.Get)
 	return out, nil
@@ -216,6 +227,22 @@ func (o *Outstation) Handle(a *iec.ASDU) []Frame {
 		return o.answerInterrogation(a)
 	case a.Type == iec.CCSNA1:
 		return o.answerClockSync(a)
+	case a.Type == iec.CRDNA1:
+		return o.answerRead(a)
+	case a.Type == iec.FSCNA1:
+		return o.answerFileCall(a)
+	case a.Type == iec.FFRNA1:
+		return o.beginUpload(a)
+	case a.Type == iec.FDRTA1:
+		return o.appendUpload(a)
+	case a.Type == iec.FAFNA1:
+		return o.finishUpload(a)
+	case a.Type == iec.CCINA1:
+		return o.answerCounterInterrogation(a)
+	case a.Type == iec.PMENA1 || a.Type == iec.PMENB1 || a.Type == iec.PMENC1:
+		return o.answerParameter(a)
+	case a.Type == iec.PACNA1:
+		return o.answerParameterActivation(a)
 	case a.Type.IsCommand():
 		return o.answerCommand(a)
 	default:
@@ -268,6 +295,27 @@ func (o *Outstation) answerClockSync(a *iec.ASDU) []Frame {
 	o.mu.Unlock()
 	return []Frame{{ASDU: confirmASDU(o.opts.CA, iec.CCSNA1, obj, iec.COTActivationConfirm, err != nil),
 		Prio: PrioClock}}
+}
+
+// answerRead returns the current value of one information object. An address
+// the point table does not know is answered with COT 47, not ignored.
+func (o *Outstation) answerRead(a *iec.ASDU) []Frame {
+	if len(a.Objects) != 1 {
+		return []Frame{{ASDU: confirmASDU(o.opts.CA, iec.CRDNA1, nil, iec.COTUnknownObjectAddress, true),
+			Prio: PrioInterrogation}}
+	}
+	requested := a.Objects[0]
+	if p, ok := o.parameter(requested.Addr()); ok {
+		return []Frame{{ASDU: &iec.ASDU{Type: parameterType(p.Kind), Cause: iec.Cause{Reason: iec.COTRequest}, CA: o.opts.CA,
+			Objects: []iec.Object{p}}, Prio: PrioInterrogation}}
+	}
+	p, ok := o.store.Get(requested.Addr())
+	if !ok {
+		return []Frame{{ASDU: confirmASDU(o.opts.CA, iec.CRDNA1, requested, iec.COTUnknownObjectAddress, true),
+			Prio: PrioInterrogation}}
+	}
+	return []Frame{{ASDU: dataASDU([]Point{p}, p.Kind, o.opts.CA, iec.Cause{Reason: iec.COTRequest}, false),
+		Prio: PrioInterrogation}}
 }
 
 // answerCommand runs the telecontrol state machine and applies a confirmed

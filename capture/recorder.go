@@ -20,6 +20,8 @@ type Options struct {
 	// Metadata is written into the file header and handed to every sink that
 	// implements Starter.
 	Metadata Metadata
+	// Filter drops frames before they reach the ring. Nil records everything.
+	Filter *Filter
 	// OnError receives sink failures from the sink goroutine. A sink error loses
 	// that frame only: it is counted, never returned to the caller of Record and
 	// never allowed to fail the link.
@@ -122,6 +124,9 @@ func (r *Recorder) RecordLink(dir Direction, linkAddr uint16, pdu []byte) {
 
 func (r *Recorder) publish(dir Direction, linkAddr uint16, pdu []byte) {
 	if r.closed.Load() {
+		return
+	}
+	if !r.opts.Filter.Match(pdu) {
 		return
 	}
 	r.ring.publish(Entry{Time: time.Now(), Dir: dir, LinkAddr: linkAddr}, pdu)

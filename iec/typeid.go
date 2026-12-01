@@ -115,6 +115,13 @@ var typeNames = map[TypeID]string{
 	FSGNA1: "F_SG_NA_1", FDRTA1: "F_DR_TA_1", FSCNB1: "F_SC_NB_1",
 }
 
+// assigned reports whether the standard assigns a meaning to t. Reserved ranges
+// and private ids return false.
+func (t TypeID) assigned() bool {
+	_, ok := typeNames[t]
+	return ok
+}
+
 // String returns the standard mnemonic, or a generic form for unknown ids.
 func (t TypeID) String() string {
 	if n, ok := typeNames[t]; ok {

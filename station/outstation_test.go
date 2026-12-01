@@ -261,10 +261,39 @@ func TestOutstationCountsUnhandledTypes(t *testing.T) {
 	o, conn, _ := started(t, OutstationOptions{CA: 1})
 	conn.next(t, fields()) // M_EI_NA_1
 
-	conn.push(t, fields(), &iec.ASDU{Type: iec.CRDNA1, Cause: iec.Cause{Reason: iec.COTRequest},
-		CA: 1, Objects: []iec.Object{&iec.Read{IOA: 1}}})
+	conn.push(t, fields(), &iec.ASDU{Type: iec.CTSNA1, Cause: iec.Cause{Reason: iec.COTActivation},
+		CA: 1, Objects: []iec.Object{&iec.TestCommand{Pattern: 1}}})
 	conn.expectQuiet(t)
 	if o.Stats().Unhandled != 1 {
 		t.Fatalf("unhandled counter %d, want 1", o.Stats().Unhandled)
+	}
+}
+
+func TestOutstationAnswersRead(t *testing.T) {
+	_, conn, st := started(t, OutstationOptions{CA: 1})
+	conn.next(t, fields()) // M_EI_NA_1
+	if err := st.Add(Point{IOA: 7, Kind: KindSingle, Value: &iec.SinglePoint{IOA: 7, Val: true}, Group: 1}); err != nil {
+		t.Fatalf("add: %v", err)
+	}
+	conn.push(t, fields(), &iec.ASDU{Type: iec.CRDNA1, Cause: iec.Cause{Reason: iec.COTRequest},
+		CA: 1, Objects: []iec.Object{&iec.Read{IOA: 7}}})
+	got := conn.next(t, fields())
+	if got.Type != iec.MSPNA1 || got.Cause.Reason != iec.COTRequest || got.CA != 1 {
+		t.Fatalf("answer = %s cause=%s ca=%d", got.Type, got.Cause, got.CA)
+	}
+	p, ok := got.Objects[0].(*iec.SinglePoint)
+	if !ok || p.IOA != 7 || !p.Val {
+		t.Fatalf("object = %+v", got.Objects[0])
+	}
+}
+
+func TestOutstationReadUnknownAddress(t *testing.T) {
+	_, conn, _ := started(t, OutstationOptions{CA: 1})
+	conn.next(t, fields()) // M_EI_NA_1
+	conn.push(t, fields(), &iec.ASDU{Type: iec.CRDNA1, Cause: iec.Cause{Reason: iec.COTRequest},
+		CA: 1, Objects: []iec.Object{&iec.Read{IOA: 99}}})
+	got := conn.next(t, fields())
+	if got.Type != iec.CRDNA1 || got.Cause.Reason != iec.COTUnknownObjectAddress || !got.Cause.PN {
+		t.Fatalf("answer = %s cause=%s pn=%v", got.Type, got.Cause, got.Cause.PN)
 	}
 }

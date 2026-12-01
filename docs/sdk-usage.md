@@ -50,3 +50,93 @@ opts.Fields = iec.FieldLengths{COT: 1, CA: 2, IOA: 2}
 ```
 
 Zero values resolve from the profile; invalid values fail at construction.
+## Extension frames
+
+Private and vendor ASDU types (128–255) use the same link and header. Register a
+codec before constructing the master or outstation:
+
+```go
+// Opaque: preserve the payload byte for byte.
+if err := sdk.RegisterRawExtension(200); err != nil { return err }
+
+// Typed: decode into your own struct.
+if err := sdk.RegisterExtension(201, iec.Codec{
+    Decode: func(d *iec.Decoder, addr uint32, _ iec.FieldLengths) (iec.Object, error) {
+        return &vendorValue{IOA: addr, Raw: d.U16()}, d.Err()
+    },
+    Encode: func(e *iec.Encoder, o iec.Object) error {
+        e.U16(o.(*vendorValue).Raw)
+        return nil
+    },
+}); err != nil { return err }
+```
+
+`Object` requires `Addr() uint32` and the exported `IECObject()` marker.
+See [extension frames](design/extension-frames.md) for the full contract.
+
+## Client operations
+
+```go
+// One information object.
+a, err := m.Read(ctx, 6001)
+
+// Counter interrogation; QCC is sent unchanged.
+answers, err := m.CounterInterrogate(ctx, 5)
+
+// Parameters 110-113.
+err = m.SetParameter(ctx, 24575, iec.ParameterValue{Kind: iec.KindFloat, F: 12.5})
+p, err := m.ReadParameter(ctx, 24575)
+err = m.ActivateParameter(ctx, 24575, 2)
+
+// File transfer 120-127.
+dir, err := m.FileDirectory(ctx, 0)
+data, err := m.DownloadFile(ctx, 0)
+err = m.UploadFile(ctx, 0, "upload", data)
+```
+
+## Information object view
+
+```go
+for _, o := range outstation.Snapshot() {
+    log.Printf("ca=%d ioa=%d type=%s quality=%s cot=%d", o.CA, o.IOA, o.Type, o.Quality, o.COT)
+}
+if err := outstation.WriteCSV(w); err != nil { return err }
+```
+
+## Capture filter
+
+```go
+rec, err := capture.NewRecorder(capture.Options{
+    Filter: &capture.Filter{CA: 1, Types: []iec.TypeID{iec.MSPNA1}, Fields: profile.DL5104.Fields()},
+}, sink)
+```
+
+## Field trace
+
+```go
+fields, err := trace.Frame(pdu, trace.Proto104, profile.DL5104.Fields())
+// Each field carries Layer, Name, Offset, Length, Raw and Value.
+```
+
+## Outstation file backend
+
+```go
+type files struct{ /* List, Read, Write */ }
+
+o, err := sdk.NewOutstation(conn, sdk.OutstationOptions{
+    Profile: profile.DL5104,
+    CA:      1,
+    Files:   files{},
+})
+```
+
+The outstation answers `C_CI_NA_1`, `P_ME_*`, `P_AC_NA_1` and the file transfer
+types 120–127. A nil `Files` answers file requests with COT 47.
+
+## Notes
+
+- Counter interrogation accepts the QCC freeze/reset bits but this release has no
+  counter freeze storage; they do not change the answer.
+- Parameters are held in memory per outstation; there is no persistence layer.
+- File transfer is streamed segment by segment; `DownloadFile` verifies the section
+  checksum when the outstation sends one.

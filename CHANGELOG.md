@@ -67,6 +67,13 @@ redundancy, non-blocking frame capture, and a committed performance baseline.
 - Weighted priority queue for event and SOE upload.
 - Reconnect supervisor with capped backoff, bounded attempts, and an injectable sleep and
   jitter source so the schedule is testable.
+- Exported `Send` and `Exchange` for arbitrary ASDUs, plus `Read`, `CounterInterrogate`,
+  `SetParameter`, `ReadParameter`, `ActivateParameter`, `FileDirectory`, `DownloadFile`
+  and `UploadFile`.
+- Outstation answers `C_RD_NA_1`, `C_CI_NA_1`, `P_ME_*` and `P_AC_NA_1`; the counter
+  interrogation honours the QCC group bits.
+- `ObjectView` snapshot and CSV export with per-object quality, timestamp and last COT.
+- `FileProvider` interface and in-memory file transfer backend.
 
 **Redundancy (`redundancy`)**
 - A dual-network group that implements `link.Conn`: two planes, one active, one cold or
@@ -90,6 +97,13 @@ redundancy, non-blocking frame capture, and a committed performance baseline.
 - Replay over a rotated directory in sequence order.
 - A trace sink that renders decoded ASDUs and falls back to hex for PDUs it cannot
   decode.
+- `Filter` on both the write side and replay: CA, IOA, COT, TypeID and Category combine
+  with AND; undecodable frames are kept.
+
+**Trace (`trace`)**
+- Layered field trace for IEC 104 and IEC 101: APCI/FT 1.2, ASDU header, information
+  object and information element, each with absolute offset, length, raw octets and a
+  rendered value. Offsets cover the frame exactly.
 
 **Configuration (`profile`)**
 - IEC 60870-5-104, DL/T 634.5104, IEC 60870-5-101 and DL/T 634.5101 parameter sets.

@@ -165,6 +165,7 @@ type Change struct {
 type Store struct {
 	mu      sync.RWMutex
 	points  map[uint32]Point
+	causes  map[uint32]iec.COT
 	order   []uint32 // ascending information object addresses
 	changes chan Change
 	seq     atomic.Uint64
@@ -179,6 +180,7 @@ func NewStore(feedSize int) *Store {
 	}
 	return &Store{
 		points:  make(map[uint32]Point),
+		causes:  make(map[uint32]iec.COT),
 		changes: make(chan Change, feedSize),
 	}
 }
@@ -205,7 +207,10 @@ func (s *Store) Add(p Point) error {
 
 // Set updates an existing point and publishes a change when the value differs.
 // The timestamp is adopted even when the value is unchanged.
-func (s *Store) Set(p Point) error {
+func (s *Store) Set(p Point) error { return s.SetWithCause(p, 0) }
+
+// SetWithCause updates a point and records the cause that touched it.
+func (s *Store) SetWithCause(p Point, cause iec.COT) error {
 	np, err := p.prepare()
 	if err != nil {
 		return err
@@ -221,6 +226,7 @@ func (s *Store) Set(p Point) error {
 		return fmt.Errorf("%w: point %d is %s but the value is %s", ErrKindMismatch, np.IOA, old.Kind, np.Kind)
 	}
 	s.points[np.IOA] = np
+	s.causes[np.IOA] = cause
 	s.mu.Unlock()
 	if !sameValue(old.Value, np.Value) {
 		s.publish(np)

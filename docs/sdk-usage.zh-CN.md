@@ -49,3 +49,92 @@ opts.Fields = iec.FieldLengths{COT: 1, CA: 2, IOA: 2}
 ```
 
 零值从 profile 解析；非法值在构造时直接报错。
+
+## 扩展报文帧
+
+私有/厂商 ASDU 类型（128–255）走同一条链路和同一套头。构造主站或从站前先注册
+codec：
+
+```go
+// 不透明：逐字节保留载荷
+if err := sdk.RegisterRawExtension(200); err != nil { return err }
+
+// 强类型：解码成自己的结构体
+if err := sdk.RegisterExtension(201, iec.Codec{
+    Decode: func(d *iec.Decoder, addr uint32, _ iec.FieldLengths) (iec.Object, error) {
+        return &vendorValue{IOA: addr, Raw: d.U16()}, d.Err()
+    },
+    Encode: func(e *iec.Encoder, o iec.Object) error {
+        e.U16(o.(*vendorValue).Raw)
+        return nil
+    },
+}); err != nil { return err }
+```
+
+`Object` 需要实现 `Addr() uint32` 和导出的 `IECObject()` 标记方法。
+完整契约见[扩展报文帧](design/extension-frames.md)。
+
+## 客户端操作
+
+```go
+// 读单个信息对象。
+a, err := m.Read(ctx, 6001)
+
+// 电度总召；QCC 原样发送。
+answers, err := m.CounterInterrogate(ctx, 5)
+
+// 参数 110–113。
+err = m.SetParameter(ctx, 24575, iec.ParameterValue{Kind: iec.KindFloat, F: 12.5})
+p, err := m.ReadParameter(ctx, 24575)
+err = m.ActivateParameter(ctx, 24575, 2)
+
+// 文件传输 120–127。
+dir, err := m.FileDirectory(ctx, 0)
+data, err := m.DownloadFile(ctx, 0)
+err = m.UploadFile(ctx, 0, "upload", data)
+```
+
+## 信息对象视图
+
+```go
+for _, o := range outstation.Snapshot() {
+    log.Printf("ca=%d ioa=%d type=%s quality=%s cot=%d", o.CA, o.IOA, o.Type, o.Quality, o.COT)
+}
+if err := outstation.WriteCSV(w); err != nil { return err }
+```
+
+## 抓包过滤
+
+```go
+rec, err := capture.NewRecorder(capture.Options{
+    Filter: &capture.Filter{CA: 1, Types: []iec.TypeID{iec.MSPNA1}, Fields: profile.DL5104.Fields()},
+}, sink)
+```
+
+## 字段级 trace
+
+```go
+fields, err := trace.Frame(pdu, trace.Proto104, profile.DL5104.Fields())
+// 每项带 Layer、Name、Offset、Length、Raw、Value。
+```
+
+## 从站文件后端
+
+```go
+type files struct{ /* List, Read, Write */ }
+
+o, err := sdk.NewOutstation(conn, sdk.OutstationOptions{
+    Profile: profile.DL5104,
+    CA:      1,
+    Files:   files{},
+})
+```
+
+从站响应 `C_CI_NA_1`、`P_ME_*`、`P_AC_NA_1` 和文件传输 120–127。`Files` 为 nil 时
+文件请求回 COT 47。
+
+## 说明
+
+- 电度总召接受 QCC 的 freeze/reset 位，但本版本没有电度冻结存储，不影响应答。
+- 参数按从站保存在内存中，没有持久化层。
+- 文件传输按段流式收发；从站带校验和时 `DownloadFile` 会校验。

@@ -154,6 +154,7 @@ go test ./ft12/... -run TestBus -v
   性能预算。
 - [SDK 使用](docs/sdk-usage.zh-CN.md) — 主站、从站、扩展点、字段长度。
 - [开发指南](docs/development.zh-CN.md) — 构建、测试、覆盖率下限、基准。
+- [扩展报文帧](docs/design/extension-frames.md) — 私有类型、codec、SDK 钩子。
 
 ## 许可证
 

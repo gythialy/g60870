@@ -115,7 +115,7 @@ everyone:
 | Custom transport | `apci.NewConn(rw, opts)` / `ft12.NewBus(rw, opts)` accept any `io.ReadWriter` |
 | Custom clock | `apci.Options.Clock` (tests advance time) |
 | Custom capture sink | `capture.Sink` interface + `capture.NewRecorder(opts, sinks...)` |
-| Custom TypeID codec | `iec.Register(typeID, codec)` |
+| Custom TypeID codec | `iec.Register(typeID, codec)` / `sdk.RegisterExtension` — see [extension frames](extension-frames.md) |
 | Custom profile | `profile.Profile{...}` + `Validate()` |
 | Custom redundancy policy | `redundancy.Policy` struct (all fields public) |
 | Custom logging | `*slog.Logger` on every Options struct |
