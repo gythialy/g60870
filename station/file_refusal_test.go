@@ -50,7 +50,7 @@ func TestUploadFileRefused(t *testing.T) {
 	m.opts.Timeout = 4 * time.Second
 
 	start := time.Now()
-	err := m.UploadFile(t.Context(), 7, "a", []byte{1, 2, 3})
+	err := m.UploadFile(t.Context(), 7, []byte{1, 2, 3})
 	if !errors.Is(err, ErrFileRefused) {
 		t.Fatalf("err = %v, want ErrFileRefused", err)
 	}

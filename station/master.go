@@ -135,6 +135,7 @@ type waiter struct {
 	ioa     uint32
 	any     bool
 	collect bool
+	seen    int // answers matched, tracked even when they are not kept
 	filter  func(*iec.ASDU) bool
 	match   func(*iec.ASDU) (bool, error)
 	once    sync.Once
@@ -600,6 +601,17 @@ func (m *Master) expectAll(filter func(*iec.ASDU) bool, match func(*iec.ASDU) (b
 	return w
 }
 
+// expectStream registers a waiter that hands every matching ASDU to the match
+// function and keeps none of them, which is what a multi-frame answer has to do
+// when its frames carry the payload.
+func (m *Master) expectStream(filter func(*iec.ASDU) bool, match func(*iec.ASDU) (bool, error)) *waiter {
+	w := &waiter{any: true, filter: filter, match: match, ch: make(chan error, 1)}
+	m.mu.Lock()
+	m.waiters = append(m.waiters, w)
+	m.mu.Unlock()
+	return w
+}
+
 // forget unregisters a waiter that is no longer interesting.
 func (m *Master) forget(w *waiter) {
 	m.mu.Lock()
@@ -624,6 +636,7 @@ func (m *Master) deliver(a *iec.ASDU) {
 	out := m.waiters[:0]
 	for _, w := range m.waiters {
 		if w.matches(a) {
+			w.seen++
 			if w.collect {
 				w.all = append(w.all, a)
 			}

@@ -16,11 +16,24 @@ is in [`docs/design/performance-baseline.md`](docs/design/performance-baseline.m
   and a read reports the snapshot until the next freeze or reset. `CounterQualifier`,
   `CounterRequest` and `CounterFreezeQualifier` describe the octet, whose bits 1-6
   are RQT and bits 7-8 FRZ.
+- `station`: `Master.DownloadFileTo` streams a download into an `io.Writer` and
+  `Master.UploadFileFrom` streams an upload from an `io.Reader`, both one segment at
+  a time, with a per-segment progress callback on the upload. `DownloadFile` and
+  `UploadFile` stay as in-memory wrappers.
+- `station`: `ErrFileGap` names a section that delivered fewer octets than the far
+  side announced — the shape a dropped frame takes from the master's side.
 
 ### Changed
 
 - `station`: `ErrBadQCC` now names a reserved RQT (6..63); the previous guard refused
   every qualifier in `0xC0`, i.e. all three freeze and reset requests.
+- `station`: file names travel as numbers. `FileEntry` carries `NOF`, and
+  `FileProvider.Read`/`Write` take the NOF instead of a string: the file types have
+  no textual name on the wire, so the old `name` argument went nowhere and the
+  outstation listed position numbers and wrote uploads as `"upload"`.
+- `station`: `UploadFile` no longer takes a `name` argument, which it never
+  transmitted. The outstation queue default is 16384 frames instead of 1024, which
+  is what a 2 MB file at the default segment size needs.
 
 ### Fixed
 

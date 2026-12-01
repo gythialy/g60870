@@ -10,8 +10,11 @@ import (
 	"github.com/gythialy/g60870/iec"
 )
 
+// fakeFiles is an in-memory provider. The file name is the address, which keeps
+// the tests readable: NOF 1 is "the file at IOA".
 type fakeFiles struct {
 	files map[uint32][]byte
+	nofs  map[uint32]uint8 // what a listing reports, if the test sets it
 	err   error
 }
 
@@ -20,20 +23,20 @@ func (f *fakeFiles) List(_ context.Context, _ uint32) ([]FileEntry, error) {
 		return nil, f.err
 	}
 	var out []FileEntry
-	for _, b := range f.files {
-		out = append(out, FileEntry{Name: "a", Size: uint32(len(b)), Modified: time.Unix(0, 0)})
+	for ioa, b := range f.files {
+		out = append(out, FileEntry{NOF: f.nofs[ioa], Name: "a", Size: uint32(len(b)), Modified: time.Unix(0, 0)})
 	}
 	return out, nil
 }
 
-func (f *fakeFiles) Read(_ context.Context, ioa uint32) (string, []byte, error) {
+func (f *fakeFiles) Read(_ context.Context, ioa uint32, _ uint8) ([]byte, error) {
 	if f.err != nil {
-		return "", nil, f.err
+		return nil, f.err
 	}
-	return "a", append([]byte(nil), f.files[ioa]...), nil
+	return append([]byte(nil), f.files[ioa]...), nil
 }
 
-func (f *fakeFiles) Write(_ context.Context, ioa uint32, _ string, data []byte) error {
+func (f *fakeFiles) Write(_ context.Context, ioa uint32, _ uint8, data []byte) error {
 	f.files[ioa] = append([]byte(nil), data...)
 	return nil
 }
@@ -114,7 +117,7 @@ func TestUploadFileMaster(t *testing.T) {
 		pushNoT(conn, m.opts.Fields, &iec.ASDU{Type: iec.FAFNA1, Cause: iec.Cause{Reason: iec.COTActivationConfirm}, CA: 1,
 			Objects: []iec.Object{&iec.FileAck{IOA: 7}}})
 	}()
-	if err := m.UploadFile(t.Context(), 7, "a", []byte{1, 2, 3}); err != nil {
+	if err := m.UploadFile(t.Context(), 7, []byte{1, 2, 3}); err != nil {
 		t.Fatalf("upload: %v", err)
 	}
 	first := conn.next(t, m.opts.Fields)

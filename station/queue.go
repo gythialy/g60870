@@ -77,10 +77,10 @@ type Queue struct {
 }
 
 // NewQueue returns a queue holding at most capacity frames. A non-positive
-// capacity uses 1024.
+// capacity uses 16384.
 func NewQueue(capacity int) *Queue {
 	if capacity <= 0 {
-		capacity = 1024
+		capacity = 16384
 	}
 	return &Queue{cap: capacity}
 }
