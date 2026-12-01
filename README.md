@@ -1,94 +1,137 @@
 # go60870
 
 > **⚠️ Experimental — work in progress.**
-> This repository is at the design stage. There is no usable code yet, the API will
-> change without notice, and nothing here should be deployed to a production SCADA
-> system.
+> There is no usable release yet. The API will change without notice, and nothing here
+> should be connected to a production SCADA system.
 
 A pure-Go implementation of the IEC 60870-5-101 and IEC 60870-5-104 telecontrol
-protocols, aimed at both controlling stations (master) and controlled stations
-(outstation).
+protocols, for both controlling stations (master) and controlled stations (outstation).
 
-The implementation follows the standards and the Chinese grid profiles
-(DL/T 634.5101-2002, DL/T 634.5104-2002 and the CSG implementation guidelines).
-It is not derived from any existing implementation.
+It follows the standards and the Chinese grid profiles (DL/T 634.5101-2002,
+DL/T 634.5104-2002 and the CSG implementation guidelines), and shares one application
+layer between both protocols.
 
-## Deliverable
+## Features
 
-This is a **library first**. The primary artefacts are importable packages; every
-capability ships with a runnable example under `examples/` that doubles as its
-acceptance test. Command-line tools exist only for hands-on debugging and are not
-required by the library.
+**IEC 60870-5-104**
+- I/S/U frames, 15-bit sequence numbers, k/w windows
+- t0/t1/t2/t3 timers, STARTDT/STOPDT/TESTFR
+- Configurable strict/lenient handling of sequence gaps and unknown type IDs
+- TLS, including client certificate authentication
 
-Serial support is verified against a pseudo-terminal simulator, so the full IEC 101
-path — link reset, polling, class-1/class-2 data, frame gaps — is testable in CI
-without a physical port or an RS-485 converter.
+**IEC 60870-5-101**
+- FT1.2 framing: single character, fixed and variable frames, MOD 256 checksum
+- Balanced and unbalanced transmission, selected by configuration
+- FCB/FCV duplicate detection and retransmission, class 1 / class 2 data, ACD/DFC
+- Multi-drop polling over one serial line, one logical link per station address
+- Serial port, raw-TCP serial gateway, and a pseudo-terminal simulator
 
-Performance is a deliverable too: benchmarks are committed, run in CI and compared
-against a stored baseline.
+**Application layer**
+- Type IDs 1–127, private and extension types 128–255 with a registration hook
+- CP16Time2a, CP24Time2a and CP56Time2a time tags
+- Configurable COT/CA/IOA field lengths for regional profiles
 
-## Status
+**Station layer**
+- Point store with interrogation-group membership and change notification
+- Station and group interrogation, SQ=1 packing
+- Change detection and SOE upload with a weighted priority queue
+- Telecontrol: select / execute / terminate with timeouts and negative confirmations
+- Clock synchronisation with accept or record-only policies
 
-| Phase | Content | State |
-| ----- | ------- | ----- |
-| P0 | Repository skeleton, CI, core types | not started |
-| P1 | Application layer (`iec`): ASDU, information elements, fuzzing | not started |
-| P2 | IEC 104 link (`apci`) + station layer, end to end | not started |
-| P3 | IEC 101 link (`ft12`) over simulated and gateway serial transports | not started |
-| P4 | Balanced mode, dual-network redundancy, frame capture, reconnect supervisor | not started |
-| P5 | Examples, benchmarks, documentation | not started |
+**Operations**
+- Dual-network redundancy: two planes, one active, probe without data transfer,
+  re-interrogation after failover
+- Non-blocking frame capture: bounded ring, rotating record files, replay
+- Structured logging, frame trace and counters
+- Profiles for IEC and Chinese grid defaults, every value overridable
 
-## Intended shape
+## Install
+
+```bash
+go get github.com/gythialy/go60870
+```
+
+Not yet published as a usable module — the import path above is the intended one.
+
+## Usage
+
+The snippets below show the intended API shape. They do not compile against the current
+tree yet.
+
+**IEC 104 master**
 
 ```go
-// IEC 104 master (target API, not implemented yet)
-conn, err := apci.Dial(ctx, "10.1.1.10:2404", apci.Options{Profile: profile.DL5104})
+conn, err := apci.Dial(ctx, "192.0.2.10:2404", apci.Options{Profile: profile.DL5104})
 if err != nil {
     return err
 }
+defer conn.Close()
+
 m := station.NewMaster(conn, station.Options{Profile: profile.DL5104})
-if err := m.Start(ctx); err != nil { // STARTDT -> interrogation -> clock sync
+m.OnASDU(func(a *iec.ASDU) { log.Printf("%s CA=%d objects=%d", a.Type, a.CA, len(a.Objects)) })
+
+// STARTDT, station interrogation, clock sync, in that order.
+if err := m.Start(ctx); err != nil {
     return err
 }
+
+// Select, then execute.
+if err := m.Select(ctx, 1, 0x6001, iec.SingleCommand{On: true}); err != nil {
+    return err
+}
+return m.Execute(ctx, 1, 0x6001, iec.SingleCommand{On: true})
 ```
 
+**IEC 101 outstation**
+
 ```go
-// IEC 101 outstation over serial (target API, not implemented yet)
-bus, err := ft12.Open(port, ft12.Options{Baud: 9600, Parity: ft12.Even, Mode: profile.Unbalanced})
+bus, err := ft12.Open("/dev/ttyUSB0", ft12.Options{
+    Baud: 9600, Parity: ft12.Even, Mode: profile.Unbalanced,
+})
+if err != nil {
+    return err
+}
+
 o := station.NewOutstation(bus.Addr(1), station.Options{Profile: profile.DL5101})
-o.SetPoint(0x0001, iec.SinglePoint{Val: true})
+o.SetPoint(0x0001, iec.SinglePoint{Val: true})   // triggers a COT 3 change
+return o.Run(ctx)
 ```
+
+**Without hardware**
 
 ```go
-// IEC 101 without hardware: a pseudo-terminal pair (target API, not implemented yet)
-pair := serial.Sim() // two io.ReadWriter endpoints, no physical port
-master := ft12.New(pair.A, ft12.Options{Baud: 9600, Mode: profile.Unbalanced})
-outstation := ft12.New(pair.B, ft12.Options{Baud: 9600, Mode: profile.Unbalanced})
+// A pseudo-terminal pair stands in for a serial line, so link reset, polling and
+// frame-gap timing are all exercised in tests and examples.
+pair := serial.Sim()
+primary := ft12.New(pair.A, ft12.Options{Baud: 9600, Mode: profile.Unbalanced})
+secondary := ft12.New(pair.B, ft12.Options{Baud: 9600, Mode: profile.Unbalanced})
 ```
 
-## Scope
+**Frame capture**
 
-- IEC 60870-5-101: FT1.2 framing (single character, fixed and variable frames),
-  balanced and unbalanced transmission selected by configuration, FCB/FCV handling,
-  class 1 / class 2 data, multi-drop bus polling.
-- IEC 60870-5-104: APCI (I/S/U frames), 15-bit sequence numbers, k/w windows,
-  t0–t3 timers, STARTDT/STOPDT/TESTFR, TLS.
-- Shared application layer: type IDs 1–127, private/extension types 128–255 with a
-  registration hook, CP16/CP24/CP56Time2a.
-- Station layer: point store, interrogation, change detection and SOE, telecontrol
-  state machine, clock synchronisation, priority queues, dual-network redundancy.
-- Frame recording: non-blocking capture tap, bounded ring buffer, rotating record files,
-  replay. Recording never back-pressures the protocol path.
-- Examples: 104 master/outstation pair, 101 pair over a simulated serial line,
-  redundancy failover, capture and replay.
-- Out of scope: IEC 60870-5-102, IEC 60870-5-103, IEC 61850, IEC 62351.
+```go
+rec, err := capture.New(capture.Options{
+    Path:     "/var/log/go60870",
+    MaxSize:  100 << 20,
+    Rotate:   time.Hour,
+    Capacity: 8192,
+})
+if err != nil {
+    return err
+}
+defer rec.Close()
 
-## Documentation
+conn, err := apci.Dial(ctx, addr, apci.Options{Profile: profile.DL5104, Recorder: rec})
+```
 
-- [Feature breakdown](docs/product/feature-breakdown.md) — atomic features, acceptance
-  criteria, code handoff, test plan and performance budgets.
-- Examples — planned for P5; each one is also used as a CI smoke test.
+Recording runs on its own goroutine behind a bounded ring: a slow disk drops records and
+increments a counter, it never slows the link.
 
-## License
+## Design
+
+- [Architecture](docs/design/architecture.md) — layering, design decisions, concurrency
+  model, protocol specifics, testing approach, performance budgets.
+
+## Licence
 
 MIT. See [LICENSE](LICENSE).

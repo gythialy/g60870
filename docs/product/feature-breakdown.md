@@ -266,7 +266,7 @@ and compared against a stored baseline.
 
 **F12.1 Codec micro-benchmarks**
 - Input → behaviour → output: per-type `Encode`/`Decode`, APCI and FT1.2 frame codecs, checksum, CP56Time2a — reported as ns/op and allocs/op.
-- Acceptance: `go test -bench` covers every hot path; `-benchmem` shows 0 allocs for ASDU encode/decode of a single object and for frame codecs; results are recorded in `bench/BASELINE.md`.
+- Acceptance: `go test -bench` covers every hot path; `-benchmem` shows 0 allocs for ASDU encoding, for `DecodeInto` with a reused buffer, and for frame codecs; the convenience `Decode` path allocates at most one header per information object (interface boxing); results are recorded in `bench/BASELINE.md`.
 - Depends on: F1.*, F3.1, F4.1. Non-happy: benchmarks that regress silently (must be in the CI comparison list).
 
 **F12.2 End-to-end throughput, latency and memory**
