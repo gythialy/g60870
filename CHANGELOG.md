@@ -6,6 +6,22 @@ section for the release that contains it. Design rationale for the behaviour bel
 in [`docs/design/architecture.md`](docs/design/architecture.md); measured performance
 is in [`docs/design/performance-baseline.md`](docs/design/performance-baseline.md).
 
+## Unreleased
+
+### Added
+
+- `station`: counter freeze and reset. `CounterInterrogate` sends the QCC freeze
+  qualifier instead of refusing it, and the outstation keeps a per-counter frozen
+  snapshot: FRZ 1 freezes, 2 freezes and clears the running counter, 3 clears it,
+  and a read reports the snapshot until the next freeze or reset. `CounterQualifier`,
+  `CounterRequest` and `CounterFreezeQualifier` describe the octet, whose bits 1-6
+  are RQT and bits 7-8 FRZ.
+
+### Changed
+
+- `station`: `ErrBadQCC` now names a reserved RQT (6..63); the previous guard refused
+  every qualifier in `0xC0`, i.e. all three freeze and reset requests.
+
 ## v0.1.0 — 2026-12-01
 
 First release. One application layer shared by the two protocols, an IEC 60870-5-104

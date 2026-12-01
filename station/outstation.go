@@ -95,6 +95,8 @@ type Outstation struct {
 
 	paramMu    sync.RWMutex
 	parameters map[uint32]*iec.Parameter
+
+	frozen *frozenCounters
 }
 
 // NewOutstation wires a controlled station to a link. The point table starts
@@ -129,6 +131,7 @@ func NewOutstation(l link.Conn, o OutstationOptions) (*Outstation, error) {
 		clock:         newClockSync(o.Clock),
 		done:          make(chan struct{}),
 		parameters:    make(map[uint32]*iec.Parameter),
+		frozen:        newFrozenCounters(),
 	}
 	out.commands = NewController(o.Command, store.Get)
 	return out, nil
@@ -313,6 +316,13 @@ func (o *Outstation) answerRead(a *iec.ASDU) []Frame {
 	if !ok {
 		return []Frame{{ASDU: confirmASDU(o.opts.CA, iec.CRDNA1, requested, iec.COTUnknownObjectAddress, true),
 			Prio: PrioInterrogation}}
+	}
+	if p.Kind == KindCounter {
+		// A frozen counter answers with the snapshot: the running value keeps
+		// counting and would otherwise hide what the freeze captured.
+		if f, frozen := o.frozen.get(p.IOA); frozen {
+			p.Value = &f
+		}
 	}
 	return []Frame{{ASDU: dataASDU([]Point{p}, p.Kind, o.opts.CA, iec.Cause{Reason: iec.COTRequest}, false),
 		Prio: PrioInterrogation}}

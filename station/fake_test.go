@@ -248,3 +248,14 @@ func singleCommand(ca uint16, ioa uint32, on, sel bool) *iec.ASDU {
 		Objects: []iec.Object{&iec.SingleCommand{IOA: ioa, On: on, Qual: iec.CommandQualifier{Select: sel}}},
 	}
 }
+
+// pushAfterRequest delivers frames only after the station has sent a request, so
+// a scripted responder cannot outrun the waiter that request registers. Pushing
+// first is how a test loses a frame on a slower machine: the master's dispatcher
+// offers it to a waiter list that is still empty.
+func pushAfterRequest(conn *fakeConn, fl iec.FieldLengths, frames ...*iec.ASDU) {
+	waitSent(conn)
+	for _, a := range frames {
+		pushNoT(conn, fl, a)
+	}
+}

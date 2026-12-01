@@ -80,8 +80,10 @@ See [extension frames](design/extension-frames.md) for the full contract.
 // One information object.
 a, err := m.Read(ctx, 6001)
 
-// Counter interrogation; QCC is sent unchanged.
-answers, err := m.CounterInterrogate(ctx, 5)
+// Counter interrogation. QCC carries RQT in bits 1-6 and FRZ in bits 7-8:
+// CounterQualifier(CounterGeneral, CounterFreeze) freezes, ...CounterRead
+// reads the frozen snapshot, ...CounterReset clears it.
+answers, err := m.CounterInterrogate(ctx, station.CounterQualifier(station.CounterGeneral, station.CounterRead))
 
 // Parameters 110-113.
 err = m.SetParameter(ctx, 24575, iec.ParameterValue{Kind: iec.KindFloat, F: 12.5})
@@ -135,8 +137,10 @@ types 120–127. A nil `Files` answers file requests with COT 47.
 
 ## Notes
 
-- Counter interrogation accepts the QCC freeze/reset bits but this release has no
-  counter freeze storage; they do not change the answer.
+- Counter interrogation honours the QCC freeze qualifier: FRZ 1 freezes, 2 freezes
+  and resets, 3 resets, and a read (FRZ 0) reports the frozen snapshot until the
+  next freeze or reset. A freeze or a reset is confirmed on its own — the master
+  returns at the confirmation and does not wait for a termination frame.
 - Parameters are held in memory per outstation; there is no persistence layer.
 - File transfer is streamed segment by segment; `DownloadFile` verifies the section
   checksum when the outstation sends one.

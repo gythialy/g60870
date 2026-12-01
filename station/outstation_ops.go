@@ -4,10 +4,10 @@ import (
 	"github.com/gythialy/g60870/iec"
 )
 
-// answerCounterInterrogation answers C_CI_NA_1 with the counter points the QCC
-// asks for. The QCC group bits select a group; the freeze and reset bits are
-// accepted but this implementation has no counter freeze storage, so they do
-// not change the answer.
+// answerCounterInterrogation answers C_CI_NA_1. The RQT field selects the
+// group; the FRZ field either hands back the counters (0) or moves them through
+// the frozen snapshot (1-3). A freeze or a reset is confirmed on its own: the
+// standard gives it neither readings nor a termination frame.
 func (o *Outstation) answerCounterInterrogation(a *iec.ASDU) []Frame {
 	if len(a.Objects) != 1 {
 		return []Frame{{ASDU: confirmASDU(o.opts.CA, iec.CCINA1, nil, iec.COTUnknownObjectAddress, true), Prio: PrioInterrogation}}
@@ -16,17 +16,13 @@ func (o *Outstation) answerCounterInterrogation(a *iec.ASDU) []Frame {
 	if !ok {
 		return []Frame{{ASDU: confirmASDU(o.opts.CA, iec.CCINA1, a.Objects[0], iec.COTUnknownObjectAddress, true), Prio: PrioInterrogation}}
 	}
-	points := o.store.Snapshot()
-	counters := make([]Point, 0, len(points))
-	group := int(req.QCC & 0x1f)
-	for _, p := range points {
-		if p.Kind != KindCounter {
-			continue
-		}
-		if group > 4 && group-4 <= GroupCount && p.Group != group-4 {
-			continue
-		}
-		counters = append(counters, p)
+	if CounterRequest(req.QCC) > qccMaxRqt {
+		return []Frame{{ASDU: confirmASDU(o.opts.CA, iec.CCINA1, req, iec.COTUnknownObjectAddress, true), Prio: PrioInterrogation}}
+	}
+	counters := o.counterPoints(req.QCC)
+	if frz := CounterFreezeQualifier(req.QCC); frz != CounterRead {
+		o.applyCounterFreeze(frz, counters)
+		return []Frame{{ASDU: confirmASDU(o.opts.CA, iec.CCINA1, req, iec.COTActivationConfirm, false), Prio: PrioInterrogation}}
 	}
 	frames := []Frame{{ASDU: confirmASDU(o.opts.CA, iec.CCINA1, req, iec.COTActivationConfirm, false), Prio: PrioInterrogation}}
 	data, err := buildDataFrames(counters, o.opts.CA, iec.Cause{Reason: iec.COTRequestCounter}, o.opts.Fields, o.opts.Interrogation)
@@ -38,6 +34,59 @@ func (o *Outstation) answerCounterInterrogation(a *iec.ASDU) []Frame {
 	}
 	frames = append(frames, Frame{ASDU: confirmASDU(o.opts.CA, iec.CCINA1, req, iec.COTActivationTerminated, false), Prio: PrioInterrogation})
 	return frames
+}
+
+// counterPoints returns the counters the RQT field selects, in address order.
+// A read reports the frozen copy where one exists, because a frozen counter
+// stays frozen until the next freeze or reset; group 5 is the general request
+// and selects every counter.
+func (o *Outstation) counterPoints(qcc uint8) []Point {
+	rqt := CounterRequest(qcc)
+	read := CounterFreezeQualifier(qcc) == CounterRead
+	var out []Point
+	for _, p := range o.store.Snapshot() {
+		if p.Kind != KindCounter {
+			continue
+		}
+		if rqt < CounterGeneral && p.Group != int(rqt) {
+			continue
+		}
+		if read {
+			if f, ok := o.frozen.get(p.IOA); ok {
+				p.Value = &f
+			}
+		}
+		out = append(out, p)
+	}
+	return out
+}
+
+// applyCounterFreeze moves the running counters through the frozen snapshot:
+// FRZ 1 copies, 2 copies and clears, 3 clears without copying.
+func (o *Outstation) applyCounterFreeze(frz uint8, counters []Point) {
+	for _, p := range counters {
+		cur, ok := p.Value.(*iec.Counter)
+		if !ok {
+			continue
+		}
+		switch frz {
+		case CounterFreeze:
+			o.frozen.put(p.IOA, *cur)
+			continue
+		case CounterFreezeReset:
+			o.frozen.put(p.IOA, *cur)
+		case CounterReset:
+			o.frozen.drop(p.IOA)
+		default:
+			continue
+		}
+		zero := *cur
+		// The reset clears the running counter, not the frozen copy, which is
+		// what makes a freeze-then-reset pair readable afterwards.
+		zero.Count, zero.Seq, zero.Carry, zero.Adjusted = 0, 0, false, false
+		p.Value = &zero
+		_ = o.store.SetWithCause(p, iec.COTRequestCounter)
+	}
 }
 
 // answerParameter stores one P_ME_* set-point and confirms it.

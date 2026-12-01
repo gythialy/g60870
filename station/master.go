@@ -280,12 +280,16 @@ func (m *Master) Read(ctx context.Context, ioa uint32) (*iec.ASDU, error) {
 }
 
 // CounterInterrogate sends C_CI_NA_1 and collects the counter answers until
-// ACT_TERM. The QCC is sent unchanged. The returned ASDUs are in arrival order,
-// including the activation confirmation and the termination frame.
+// ACT_TERM. The QCC is sent unchanged, so a freeze or a reset qualifier reaches
+// the far side as written; those two requests are confirmed on their own and
+// the call then returns at the confirmation, while a read also waits for the
+// termination frame. The returned ASDUs are in arrival order, including the
+// activation confirmation and, for a read, the termination frame.
 func (m *Master) CounterInterrogate(ctx context.Context, qcc uint8) ([]*iec.ASDU, error) {
-	if qcc&0xC0 != 0 {
-		return nil, fmt.Errorf("%w: %#02x", ErrBadQCC, qcc)
+	if rqt := CounterRequest(qcc); rqt > qccMaxRqt {
+		return nil, fmt.Errorf("%w: RQT %d", ErrBadQCC, rqt)
 	}
+	freeze := CounterFreezeQualifier(qcc) != CounterRead
 	req := &iec.ASDU{
 		Type:    iec.CCINA1,
 		Cause:   iec.Cause{Reason: iec.COTActivation},
@@ -306,6 +310,9 @@ func (m *Master) CounterInterrogate(ctx context.Context, qcc uint8) ([]*iec.ASDU
 			if a.Cause.PN {
 				return true, fmt.Errorf("%w: cause %s", ErrRefused, a.Cause)
 			}
+			// A freeze or a reset is confirmed and nothing follows it; waiting
+			// for a termination frame there would only burn the timeout.
+			return freeze, nil
 		}
 		return false, nil
 	})
