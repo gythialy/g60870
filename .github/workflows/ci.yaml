@@ -5,32 +5,74 @@ on:
     branches: [main]
   pull_request:
 
+# PRs: a new push cancels the previous run. main: never cancel, every commit is
+# verified in full for release provenance.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
 jobs:
+  # Decide once whether the heavy jobs are worth running. Path filtering lives
+  # here rather than in `on.paths-ignore`, because a skipped workflow leaves
+  # required checks pending forever and blocks the merge.
+  changes:
+    runs-on: ubuntu-latest
+    outputs:
+      code: ${{ steps.filter.outputs.code }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - id: filter
+        uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4.0.3
+        with:
+          filters: |
+            code:
+              - '**/*.go'
+              - 'go.mod'
+              - 'go.sum'
+              - 'Makefile'
+              - '.golangci.y*ml'
+              - '.github/workflows/**'
+
   lint:
-    runs-on: macos-latest
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
+    runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version: "1.26"
-          cache: false
-      - name: Install golangci-lint
-        run: go install github.com/golangci/golangci-lint/v2/cmd/golangci-lint@latest
-      - name: Lint
-        run: golangci-lint run
+      # Prebuilt binary plus its own cache: no `go install`, no source build.
+      - uses: golangci/golangci-lint-action@ba0d7d2ec06a0ea1cb5fa41b2e4a3ab91d21278a # v9.3.0
+        with:
+          version: v2.15.0
 
   test:
-    needs: lint
-    runs-on: macos-latest
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
+    runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version: "1.26"
-          cache: false
       - name: Vet
         run: go vet ./...
       - name: Test
         run: go test -race -covermode=atomic -coverprofile=coverage.txt ./...
       - name: Coverage
         run: go tool cover -func=coverage.txt | tail -1
+
+  # The only check branch protection should require. It succeeds when the heavy
+  # jobs were skipped on purpose, and fails when any of them failed.
+  ci:
+    if: always()
+    needs: [changes, lint, test]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check results
+        run: |
+          echo "changes=${{ needs.changes.result }} lint=${{ needs.lint.result }} test=${{ needs.test.result }}"
+          test "${{ needs.changes.result }}" = "success"
+          test "${{ needs.lint.result }}" != "failure" && test "${{ needs.lint.result }}" != "cancelled"
+          test "${{ needs.test.result }}" != "failure" && test "${{ needs.test.result }}" != "cancelled"
