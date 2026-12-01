@@ -34,6 +34,16 @@ is in [`docs/design/performance-baseline.md`](docs/design/performance-baseline.m
 - `station`: `UploadFile` no longer takes a `name` argument, which it never
   transmitted. The outstation queue default is 16384 frames instead of 1024, which
   is what a 2 MB file at the default segment size needs.
+- `ft12`: the link address width comes from the line configuration. `Frame.Addr` is
+  a `uint16` and `Frame.AddrLen` (one by default, two allowed) decides how many
+  octets it takes on the wire, so the length octet and the checksum follow the
+  width. `Options.AddrLen`, `OptionsFromProfile` and `Bus.AddrLen` carry it, and
+  `ReadFrameWidth` decodes at a width; `ReadFrame` stays the one-octet form.
+  `Checksum` takes the address and its width, and an address that does not fit is
+  `ErrAddrOutOfRange` instead of being narrowed to the broadcast octet.
+- `profile`: `IEC101` ships a one-octet link address, the standard's default. It
+  named two octets while the codec could only produce one — a preset the link layer
+  could not encode. Two-octet addresses are still available through `LinkAddrLen`.
 
 ### Fixed
 

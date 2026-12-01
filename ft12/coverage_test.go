@@ -271,20 +271,20 @@ func TestCtrlBitSetters(t *testing.T) {
 	}
 }
 
-func TestFrameAddrClampsOutOfRange(t *testing.T) {
+// TestEncodeRejectsAddressTheWidthCannotCarry asserts the encoder reports an
+// address that does not fit instead of narrowing it silently.
+func TestEncodeRejectsAddressTheWidthCannotCarry(t *testing.T) {
 	tests := []struct {
-		addr uint16
-		want byte
+		name string
+		f    Frame
 	}{
-		{0, 0},
-		{1, 1},
-		{AddrBroadcast, byte(AddrBroadcast)},
-		{AddrBroadcast + 1, byte(AddrBroadcast)},
-		{4096, byte(AddrBroadcast)},
+		{"one-octet address above 255", Frame{Kind: KindFixed, Addr: AddrBroadcast + 1}},
+		{"three-octet width", Frame{Kind: KindFixed, Addr: 1, AddrLen: 3}},
+		{"variable frame, one-octet address", Frame{Kind: KindVariable, Addr: 4096, ASDU: []byte{1}}},
 	}
 	for _, tc := range tests {
-		if got := frameAddr(tc.addr); got != tc.want {
-			t.Errorf("frameAddr(%d) = %d, want %d", tc.addr, got, tc.want)
+		if _, err := tc.f.Encode(); err == nil {
+			t.Errorf("%s: encoded without an error", tc.name)
 		}
 	}
 }

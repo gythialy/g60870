@@ -144,7 +144,7 @@ func TestChecksum(t *testing.T) {
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			if got := Checksum(tc.ctrl, tc.addr, tc.asdu); got != tc.want {
+			if got := Checksum(tc.ctrl, uint16(tc.addr), 1, tc.asdu); got != tc.want {
 				t.Fatalf("Checksum = %#02x, want %#02x", got, tc.want)
 			}
 		})

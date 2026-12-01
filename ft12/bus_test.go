@@ -234,13 +234,13 @@ func TestBusExclusiveDirection(t *testing.T) {
 	var wg sync.WaitGroup
 	for i := range 2 {
 		wg.Add(1)
-		go func(addr byte) {
+		go func(addr uint16) {
 			defer wg.Done()
-			f := Frame{Kind: KindVariable, Ctrl: PrimaryCtrl(FuncSendConfirm, false, true), Addr: addr, ASDU: []byte{addr}}
+			f := Frame{Kind: KindVariable, Ctrl: PrimaryCtrl(FuncSendConfirm, false, true), Addr: addr, ASDU: []byte{byte(addr)}}
 			if err := bus.WriteFrame(f); err != nil {
 				t.Errorf("WriteFrame: %v", err)
 			}
-		}(byte(i + 1))
+		}(uint16(i + 1))
 	}
 	wg.Wait()
 
@@ -255,13 +255,13 @@ func TestBusExclusiveDirection(t *testing.T) {
 	}
 
 	// Both frames arrive whole on the far end, in one write each.
-	seen := map[byte]bool{}
+	seen := map[uint16]bool{}
 	for i := range 2 {
 		got, err := ReadFrame(pair.B)
 		if err != nil {
 			t.Fatalf("read frame %d: %v", i, err)
 		}
-		if len(got.ASDU) != 1 || got.ASDU[0] != got.Addr {
+		if len(got.ASDU) != 1 || got.ASDU[0] != byte(got.Addr) {
 			t.Fatalf("frame %+v arrived mangled", got)
 		}
 		seen[got.Addr] = true

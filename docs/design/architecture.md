@@ -389,6 +389,17 @@ bus := ft12.NewBus(pair.A, ft12.Options{Baud: 9600, Mode: ft12.ModeUnbalanced})
 l1, _ := ft12.NewPrimary(bus, 1)   // one link.Conn per station address
 ```
 
+The link address is one octet by default and two when the line says so:
+`Options.AddrLen` (or the profile's `LinkAddrLen` through `OptionsFromProfile`)
+sets the width, `Frame.Addr` is a `uint16`, and the variable frame length octet
+counts the address octets, so a two-octet address is `L = len(ASDU) + 4`. A frame
+is not self-describing in that field — a variable frame's length cannot separate
+the address octets from the ASDU — so the width is line configuration on both
+ends, and the codec rejects an address that does not fit rather than narrowing it.
+`profile.IEC101` ships one octet, which is the standard's default; a regional
+configuration that needs two sets `LinkAddrLen` and gets frames the codec can
+actually produce.
+
 This is D11: without it, every station-layer code path would need to know about
 multi-drop polling.
 

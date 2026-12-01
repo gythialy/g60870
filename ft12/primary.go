@@ -77,7 +77,7 @@ type AddrLink struct {
 
 // NewPrimary starts the initiating side of an unbalanced link for addr.
 func NewPrimary(bus *Bus, addr uint16) (*Primary, error) {
-	if err := checkStationAddr(addr); err != nil {
+	if err := checkStationAddr(addr, bus.AddrLen()); err != nil {
 		return nil, err
 	}
 	p := &Primary{
@@ -105,9 +105,11 @@ func (p *Primary) watch() {
 	close(p.stopped)
 }
 
-func checkStationAddr(addr uint16) error {
-	if addr >= AddrBroadcast {
-		return fmt.Errorf("%w: station address %d", ErrAddrOutOfRange, addr)
+// checkStationAddr rejects an address the bus width cannot name: the broadcast
+// address itself and, at one octet, everything above 255.
+func checkStationAddr(addr uint16, addrLen int) error {
+	if addr == BroadcastAddr(addrLen) || addr > BroadcastAddr(addrLen) {
+		return fmt.Errorf("%w: station address %d at %d octet(s)", ErrAddrOutOfRange, addr, addrLen)
 	}
 	return nil
 }
@@ -130,7 +132,7 @@ func (p *Primary) newLink(addr uint16) *AddrLink {
 
 // Link returns the link for one station address, creating it on first use.
 func (p *Primary) Link(addr uint16) (*AddrLink, error) {
-	if err := checkStationAddr(addr); err != nil {
+	if err := checkStationAddr(addr, p.bus.AddrLen()); err != nil {
 		return nil, err
 	}
 	p.mu.Lock()
@@ -363,7 +365,7 @@ func (p *Primary) step(l *AddrLink) bool {
 // previous answer; after MaxRetries failures the station is degraded.
 func (p *Primary) sendData(l *AddrLink, j *job) {
 	if j.noReply {
-		f := Frame{Kind: KindVariable, Addr: frameAddr(l.addr), Ctrl: PrimaryCtrl(FuncSendNoReply, false, false), ASDU: j.pdu}
+		f := Frame{Kind: KindVariable, Addr: l.addr, Ctrl: PrimaryCtrl(FuncSendNoReply, false, false), ASDU: j.pdu}
 		if err := p.write(l, f); err != nil {
 			j.finish(err)
 			p.degrade(l)
@@ -375,7 +377,7 @@ func (p *Primary) sendData(l *AddrLink, j *job) {
 	}
 
 	l.fcb = !l.fcb // one toggle per new frame; retries reuse the same octets
-	f := Frame{Kind: KindVariable, Addr: frameAddr(l.addr), Ctrl: PrimaryCtrl(FuncSendConfirm, l.fcb, true), ASDU: j.pdu}
+	f := Frame{Kind: KindVariable, Addr: l.addr, Ctrl: PrimaryCtrl(FuncSendConfirm, l.fcb, true), ASDU: j.pdu}
 
 	lastErr := link.ErrTimeout
 	for attempt := 1; attempt <= p.opt.MaxRetries; attempt++ {
@@ -457,7 +459,7 @@ func (p *Primary) establish(l *AddrLink) error {
 
 // resetLink sends a link reset and waits for the acknowledgement.
 func (p *Primary) resetLink(l *AddrLink) error {
-	f := Frame{Kind: KindFixed, Addr: frameAddr(l.addr), Ctrl: PrimaryCtrl(FuncResetLink, false, false)}
+	f := Frame{Kind: KindFixed, Addr: l.addr, Ctrl: PrimaryCtrl(FuncResetLink, false, false)}
 	for attempt := 1; attempt <= p.opt.MaxRetries; attempt++ {
 		if attempt > 1 {
 			l.stats.Retransmits.Add(1)
@@ -481,7 +483,7 @@ func (p *Primary) resetLink(l *AddrLink) error {
 
 // request sends one link control frame and waits for the answer.
 func (p *Primary) request(l *AddrLink, fn Func) (Frame, bool) {
-	f := Frame{Kind: KindFixed, Addr: frameAddr(l.addr), Ctrl: PrimaryCtrl(fn, false, false)}
+	f := Frame{Kind: KindFixed, Addr: l.addr, Ctrl: PrimaryCtrl(fn, false, false)}
 	if err := p.write(l, f); err != nil {
 		return Frame{}, false
 	}
@@ -519,7 +521,7 @@ func (p *Primary) await(l *AddrLink) (Frame, bool) {
 			if f.Kind == KindSingle {
 				return f, true // E5H carries no address; only one exchange is open
 			}
-			if f.Addr != frameAddr(l.addr) {
+			if f.Addr != l.addr {
 				p.elide(f)
 				continue
 			}

@@ -36,7 +36,7 @@ func newSecondaryFixture(t *testing.T, opt Options, addr uint16) *secondaryFixtu
 
 func (f *secondaryFixture) poll(t *testing.T, fn Func) Frame {
 	t.Helper()
-	f.peer.send(t, Frame{Kind: KindFixed, Ctrl: PrimaryCtrl(fn, false, false), Addr: frameAddr(f.sec.Addr())})
+	f.peer.send(t, Frame{Kind: KindFixed, Ctrl: PrimaryCtrl(fn, false, false), Addr: f.sec.Addr()})
 	return f.peer.recv(t, 2*time.Second)
 }
 
@@ -284,7 +284,7 @@ func TestSecondaryIgnoresForeignTraffic(t *testing.T) {
 	}
 
 	payload := []byte{0x2D, 0x01, 0x06, 0x00}
-	broadcast := Frame{Kind: KindVariable, Ctrl: PrimaryCtrl(FuncSendNoReply, false, false), Addr: byte(AddrBroadcast), ASDU: payload}
+	broadcast := Frame{Kind: KindVariable, Ctrl: PrimaryCtrl(FuncSendNoReply, false, false), Addr: AddrBroadcast, ASDU: payload}
 	f.peer.send(t, broadcast)
 	if ev := recvEvent(t, f.sec.Recv(), 2*time.Second); !bytes.Equal(ev.PDU, payload) {
 		t.Fatalf("broadcast delivered % X, want % X", ev.PDU, payload)
