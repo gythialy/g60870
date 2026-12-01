@@ -7,21 +7,21 @@ func decodeControl(d *Decoder, t TypeID, addr uint32, ar *Arena) (Object, error)
 	switch t {
 	case CSCNA1, CSCTA1:
 		b := d.U8()
-		o := SingleCommand{IOA: addr, On: b&0x01 != 0, Qual: CommandQualifier{Select: b&0x80 != 0, Qual: b & 0x7f}}
+		o := SingleCommand{IOA: addr, On: b&0x01 != 0, Qual: CommandQualifier{Select: b&0x80 != 0, Qual: b & 0x7e}}
 		if t == CSCTA1 {
 			o.T = decodeCP56Ptr(d)
 		}
 		return ar.putSingleCmd(o), nil
 	case CDCNA1, CDCTA1:
 		b := d.U8()
-		o := DoubleCommand{IOA: addr, State: (b >> 1) & 0x03, Qual: CommandQualifier{Select: b&0x80 != 0, Qual: b & 0x7f}}
+		o := DoubleCommand{IOA: addr, State: (b >> 1) & 0x03, Qual: CommandQualifier{Select: b&0x80 != 0, Qual: b & 0x78}}
 		if t == CDCTA1 {
 			o.T = decodeCP56Ptr(d)
 		}
 		return ar.putDoubleCmd(o), nil
 	case CRCNA1, CRCTA1:
 		b := d.U8()
-		o := RegulatingStep{IOA: addr, Step: (b >> 1) & 0x03, Qual: CommandQualifier{Select: b&0x80 != 0, Qual: b & 0x7f}}
+		o := RegulatingStep{IOA: addr, Step: (b >> 1) & 0x03, Qual: CommandQualifier{Select: b&0x80 != 0, Qual: b & 0x78}}
 		if t == CRCTA1 {
 			o.T = decodeCP56Ptr(d)
 		}
@@ -65,7 +65,7 @@ func encodeControl(e *Encoder, t TypeID, o Object) error {
 		if !ok {
 			return typeMismatch(t, o)
 		}
-		b := v.Qual.Qual & 0x7f
+		b := v.Qual.Qual & 0x7e
 		if v.On {
 			b |= 0x01
 		}
@@ -79,7 +79,7 @@ func encodeControl(e *Encoder, t TypeID, o Object) error {
 		if !ok {
 			return typeMismatch(t, o)
 		}
-		b := (v.State&0x03)<<1 | v.Qual.Qual&0x7f
+		b := (v.State&0x03)<<1 | v.Qual.Qual&0x78
 		if v.Qual.Select {
 			b |= 0x80
 		}
@@ -90,7 +90,7 @@ func encodeControl(e *Encoder, t TypeID, o Object) error {
 		if !ok {
 			return typeMismatch(t, o)
 		}
-		b := (v.Step&0x03)<<1 | v.Qual.Qual&0x7f
+		b := (v.Step&0x03)<<1 | v.Qual.Qual&0x78
 		if v.Qual.Select {
 			b |= 0x80
 		}
