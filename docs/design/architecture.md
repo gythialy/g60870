@@ -668,3 +668,22 @@ Still open:
    freeze in a vector. This is the highest-risk unknown in the design.
 2. CSG extension type IDs and encodings (planned-value curve, clock deviation) — needed
    only if the extension is implemented; sample frames required first.
+
+---
+
+## 20. CI pipeline
+
+| Job | Runner | Purpose |
+| --- | --- | --- |
+| `changes` | ubuntu | Decides once whether code changed; the single source of path filtering |
+| `lint` | ubuntu | golangci-lint v2 from a prebuilt binary |
+| `test` | ubuntu | `go vet`, `go test -race` with coverage |
+| `ci` | ubuntu | Aggregate gate; the only check branch protection should require |
+
+Path filtering lives in `changes`, not in `on.paths-ignore`: a workflow skipped by
+`paths-ignore` never reports its checks, so a required check stays pending and blocks
+the merge. The aggregate `ci` job always runs and passes when the heavy jobs were
+skipped on purpose.
+
+Pull requests cancel superseded runs; `main` never cancels, so every commit that could
+become a release is verified in full.
