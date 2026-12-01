@@ -256,8 +256,7 @@ func (m *Master) Read(ctx context.Context, ioa uint32) (*iec.ASDU, error) {
 		Objects: []iec.Object{&iec.Read{IOA: ioa}},
 	}
 	got, err := m.Exchange(ctx, req, func(a *iec.ASDU) bool {
-		switch a.Cause.Reason {
-		case iec.COTActivationTerminated, iec.COTUnknownObjectAddress:
+		if a.Cause.Reason == iec.COTActivationTerminated || isRefusal(a.Cause.Reason) {
 			return true
 		}
 		for _, o := range a.Objects {
@@ -275,6 +274,9 @@ func (m *Master) Read(ctx context.Context, ioa uint32) (*iec.ASDU, error) {
 		return nil, ErrReadTerminated
 	case iec.COTUnknownObjectAddress:
 		return nil, fmt.Errorf("%w: IOA %d", ErrUnknownObject, ioa)
+	}
+	if isRefusal(got.Cause.Reason) {
+		return nil, refusalErr(got)
 	}
 	return got, nil
 }
@@ -303,13 +305,14 @@ func (m *Master) CounterInterrogate(ctx context.Context, qcc uint8) ([]*iec.ASDU
 		if !isCounterAnswer(a) {
 			return false, nil
 		}
-		switch a.Cause.Reason {
-		case iec.COTActivationTerminated:
+		switch {
+		case a.Cause.Reason == iec.COTActivationTerminated:
 			return true, nil
-		case iec.COTActivationConfirm:
-			if a.Cause.PN {
-				return true, fmt.Errorf("%w: cause %s", ErrRefused, a.Cause)
-			}
+		case isRefusal(a.Cause.Reason):
+			return true, refusalErr(a)
+		case a.Cause.Reason == iec.COTActivationConfirm && a.Cause.PN:
+			return true, refusalErr(a)
+		case a.Cause.Reason == iec.COTActivationConfirm:
 			// A freeze or a reset is confirmed and nothing follows it; waiting
 			// for a termination frame there would only burn the timeout.
 			return freeze, nil
@@ -354,17 +357,17 @@ func (m *Master) SetParameter(ctx context.Context, ioa uint32, v iec.ParameterVa
 	return m.activation(ctx, req)
 }
 
-// activation sends req and reports a negative activation confirmation as
-// ErrRefused.
+// activation sends req and reports a refusal as ErrRefused. A station that does
+// not know the request answers with an error cause instead of a confirmation, so
+// the wait also ends there; watching COT 7 alone would spend the whole timeout
+// on an answer that already arrived.
 func (m *Master) activation(ctx context.Context, req *iec.ASDU) error {
-	got, err := m.Exchange(ctx, req, func(a *iec.ASDU) bool {
-		return a.Cause.Reason == iec.COTActivationConfirm
-	})
+	got, err := m.Exchange(ctx, req, activationEnd)
 	if err != nil {
 		return err
 	}
-	if got.Cause.PN {
-		return fmt.Errorf("%w: cause %s", ErrRefused, got.Cause)
+	if isRefusal(got.Cause.Reason) || got.Cause.PN {
+		return refusalErr(got)
 	}
 	return nil
 }
@@ -696,27 +699,49 @@ func (w *waiter) wait(ctx context.Context, d time.Duration) error {
 	}
 }
 
+// isRefusal reports the causes a station answers with when it will not perform
+// the request at all: 44-47 name the part it did not understand.
+func isRefusal(c iec.COT) bool {
+	switch c {
+	case iec.COTUnknownType, iec.COTUnknownCause, iec.COTUnknownCommonAddress, iec.COTUnknownObjectAddress:
+		return true
+	}
+	return false
+}
+
+// refusalErr wraps ErrRefused around a refusal answer and names the cause.
+func refusalErr(a *iec.ASDU) error {
+	return fmt.Errorf("%w: cause %s", ErrRefused, a.Cause)
+}
+
+// activationEnd reports whether a ends an activation wait: a confirmation, a
+// termination, or one of the refusal causes.
+func activationEnd(a *iec.ASDU) bool {
+	return a.Cause.Reason == iec.COTActivationConfirm ||
+		a.Cause.Reason == iec.COTActivationTerminated ||
+		isRefusal(a.Cause.Reason)
+}
+
 // interrogationAnswer treats ACTTERM as completion and a negative confirmation
 // as refusal.
 func interrogationAnswer(a *iec.ASDU) (bool, error) {
-	switch a.Cause.Reason {
-	case iec.COTActivationTerminated:
+	switch {
+	case a.Cause.Reason == iec.COTActivationTerminated:
 		return true, nil
-	case iec.COTActivationConfirm:
-		if a.Cause.PN {
-			return true, fmt.Errorf("%w: cause %s", ErrRefused, a.Cause)
-		}
+	case isRefusal(a.Cause.Reason), a.Cause.Reason == iec.COTActivationConfirm && a.Cause.PN:
+		return true, refusalErr(a)
 	}
 	return false, nil
 }
 
-// activationAnswer treats any activation confirmation as completion.
+// activationAnswer treats any activation confirmation, termination or refusal
+// as completion.
 func activationAnswer(a *iec.ASDU) (bool, error) {
-	if a.Cause.Reason != iec.COTActivationConfirm {
+	if !activationEnd(a) {
 		return false, nil
 	}
-	if a.Cause.PN {
-		return true, fmt.Errorf("%w: cause %s", ErrRefused, a.Cause)
+	if isRefusal(a.Cause.Reason) || a.Cause.PN {
+		return true, refusalErr(a)
 	}
 	return true, nil
 }
