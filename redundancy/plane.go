@@ -19,9 +19,10 @@ type Plane struct {
 // Group.mu; no link.Conn method is ever called while that lock is held.
 type plane struct {
 	Plane
-	index  int   // position in the group's priority order
-	gen    int64 // generation this plane last became active under
-	up     bool  // the link is established
-	broken bool  // the last start or link event failed
-	fails  int   // consecutive failure signals
+	index   int   // position in the group's priority order
+	gen     int64 // generation this plane last became active under
+	up      bool  // the link is established
+	broken  bool  // the last start or link event failed
+	stopped bool  // the link was stopped after the plane was demoted
+	fails   int   // consecutive failure signals
 }

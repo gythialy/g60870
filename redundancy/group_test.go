@@ -1,7 +1,6 @@
 package redundancy
 
 import (
-	"context"
 	"errors"
 	"runtime"
 	"slices"
@@ -154,7 +153,7 @@ func TestBothPlanesDownStaysDown(t *testing.T) {
 	h.a.setState(link.StateDown)
 	wantErr := errors.New("black hole")
 	h.a.setSendErr(wantErr)
-	if err := h.g.Send(context.Background(), []byte("x"), link.SendOptions{}); !errors.Is(err, wantErr) {
+	if err := h.g.Send(t.Context(), []byte("x"), link.SendOptions{}); !errors.Is(err, wantErr) {
 		t.Fatalf("Send error = %v, want %v", err, wantErr)
 	}
 
@@ -176,7 +175,7 @@ func TestBothPlanesDownStaysDown(t *testing.T) {
 	if _, ok := h.findTransition(EventPlanesDown); !ok {
 		t.Fatalf("no planes-down transition: %v", h.transitions())
 	}
-	if err := h.g.Send(context.Background(), []byte("x"), link.SendOptions{}); !errors.Is(err, ErrAllPlanesDown) {
+	if err := h.g.Send(t.Context(), []byte("x"), link.SendOptions{}); !errors.Is(err, ErrAllPlanesDown) {
 		t.Fatalf("Send while down = %v, want %v", err, ErrAllPlanesDown)
 	}
 	if got := h.g.State(); got != link.StateDown {
@@ -214,7 +213,7 @@ func TestBothPlanesDownStaysDown(t *testing.T) {
 func TestInitialisationHookRunsOncePerSwitch(t *testing.T) {
 	h := newHarness(t, nil)
 	h.start(t)
-	if err := h.g.Force(context.Background()); err != nil {
+	if err := h.g.Force(t.Context()); err != nil {
 		t.Fatalf("Force: %v", err)
 	}
 
@@ -242,7 +241,7 @@ func TestInitialisationFailureTakesTheGroupDown(t *testing.T) {
 	h := newHarness(t, nil)
 	h.start(t)
 	h.setHookErr(errors.New("interrogation refused"))
-	if err := h.g.Force(context.Background()); !errors.Is(err, ErrInitFailed) {
+	if err := h.g.Force(t.Context()); !errors.Is(err, ErrInitFailed) {
 		t.Fatalf("Force = %v, want %v", err, ErrInitFailed)
 	}
 
@@ -264,7 +263,7 @@ func TestInitialisationFailureTakesTheGroupDown(t *testing.T) {
 func TestGenerationRejectsLateAck(t *testing.T) {
 	h := newHarness(t, nil)
 	h.start(t)
-	if err := h.g.Force(context.Background()); err != nil {
+	if err := h.g.Force(t.Context()); err != nil {
 		t.Fatalf("Force: %v", err)
 	}
 	if st := h.status(); st.Gen != 2 || st.Active != "B" {
@@ -317,7 +316,7 @@ func TestNoConcurrentSend(t *testing.T) {
 			defer wg.Done()
 			for range frames {
 				<-done
-				_ = h.g.Send(context.Background(), []byte{byte(id)}, link.SendOptions{})
+				_ = h.g.Send(t.Context(), []byte{byte(id)}, link.SendOptions{})
 			}
 		}(i)
 	}
@@ -325,11 +324,11 @@ func TestNoConcurrentSend(t *testing.T) {
 
 	// Switch planes underneath the senders, twice. The jump moves virtual time
 	// past TminGap without running a probe interval.
-	if err := h.g.Force(context.Background()); err != nil {
+	if err := h.g.Force(t.Context()); err != nil {
 		t.Fatalf("Force: %v", err)
 	}
 	h.clock.Jump(h.tprobe)
-	if err := h.g.Force(context.Background()); err != nil {
+	if err := h.g.Force(t.Context()); err != nil {
 		t.Fatalf("second Force: %v", err)
 	}
 	wg.Wait()
@@ -357,7 +356,7 @@ func TestPriorityOrderSelectsTheActivePlane(t *testing.T) {
 		t.Fatalf("NewPlanes: %v", err)
 	}
 	defer func() { _ = g.Close() }()
-	if err := g.Start(context.Background()); err != nil {
+	if err := g.Start(t.Context()); err != nil {
 		t.Fatalf("Start: %v", err)
 	}
 	if got := g.Status().Active; got != "B" {
@@ -375,7 +374,7 @@ func TestOutboundQueueFreezesDuringSwitchover(t *testing.T) {
 	entered, release := h.blockHook()
 
 	forced := make(chan error, 1)
-	go func() { forced <- h.g.Force(context.Background()) }()
+	go func() { forced <- h.g.Force(t.Context()) }()
 	<-entered // the hook is running, so the queue is frozen
 	if got := h.g.State(); got != link.StateLinkUp {
 		t.Fatalf("link state during a switchover = %v, want link up", got)
@@ -383,7 +382,7 @@ func TestOutboundQueueFreezesDuringSwitchover(t *testing.T) {
 
 	sent := make(chan error, 1)
 	go func() {
-		sent <- h.g.Send(context.Background(), []byte("during-switch"), link.SendOptions{})
+		sent <- h.g.Send(t.Context(), []byte("during-switch"), link.SendOptions{})
 	}()
 	// A negative assertion needs a bound: the send must not complete while the
 	// switchover holds the queue.
@@ -598,10 +597,10 @@ func TestCloseIsIdempotent(t *testing.T) {
 	if _, ok := <-h.g.Recv(); ok {
 		t.Fatal("Recv still open after Close")
 	}
-	if err := h.g.Send(context.Background(), []byte("x"), link.SendOptions{}); !errors.Is(err, link.ErrClosed) {
+	if err := h.g.Send(t.Context(), []byte("x"), link.SendOptions{}); !errors.Is(err, link.ErrClosed) {
 		t.Fatalf("Send after Close = %v, want %v", err, link.ErrClosed)
 	}
-	if err := h.g.Force(context.Background()); !errors.Is(err, link.ErrClosed) {
+	if err := h.g.Force(t.Context()); !errors.Is(err, link.ErrClosed) {
 		t.Fatalf("Force after Close = %v, want %v", err, link.ErrClosed)
 	}
 	waitFor(t, "the group's goroutines to exit", func() bool {

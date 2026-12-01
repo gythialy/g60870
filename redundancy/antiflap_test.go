@@ -1,7 +1,6 @@
 package redundancy
 
 import (
-	"context"
 	"errors"
 	"testing"
 	"time"
@@ -20,7 +19,7 @@ func TestMinGapSuppressesSecondSwitch(t *testing.T) {
 	})
 	h.start(t)
 
-	if err := h.g.Force(context.Background()); err != nil {
+	if err := h.g.Force(t.Context()); err != nil {
 		t.Fatalf("Force: %v", err)
 	}
 	if got := h.status().Active; got != "B" {
@@ -28,7 +27,7 @@ func TestMinGapSuppressesSecondSwitch(t *testing.T) {
 	}
 
 	// A second switchover inside TminGap is denied.
-	err := h.g.Force(context.Background())
+	err := h.g.Force(t.Context())
 	if !errors.Is(err, ErrRateLimited) {
 		t.Fatalf("second Force = %v, want %v", err, ErrRateLimited)
 	}
@@ -73,7 +72,7 @@ func TestDwellSuppressesEarlySwitchBack(t *testing.T) {
 
 	// Fail over to B on the first send failure.
 	h.a.setSendErr(errors.New("link reset"))
-	if err := h.g.Send(context.Background(), []byte("x"), link.SendOptions{}); err == nil {
+	if err := h.g.Send(t.Context(), []byte("x"), link.SendOptions{}); err == nil {
 		t.Fatal("expected the send to fail")
 	}
 	h.waitSwitch(t, 1)

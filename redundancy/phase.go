@@ -73,6 +73,9 @@ const (
 	EventInitFailed
 	// EventRecovered leaves Down for Probing because a plane answered again.
 	EventRecovered
+	// EventStopFailed reports a failed Policy.Stop on the plane a switchover
+	// demoted. The phase does not change: the switchover already succeeded.
+	EventStopFailed
 )
 
 // String returns the event name.
@@ -96,6 +99,8 @@ func (e Event) String() string {
 		return "init-failed"
 	case EventRecovered:
 		return "recovered"
+	case EventStopFailed:
+		return "stop-failed"
 	default:
 		return "invalid"
 	}
