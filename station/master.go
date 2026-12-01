@@ -1,0 +1,474 @@
+package station
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"sync"
+	"time"
+
+	"github.com/gythialy/go60870/iec"
+	"github.com/gythialy/go60870/link"
+)
+
+// Initialisation step names carried by InitError.
+const (
+	// StepStartDT is the IEC 104 STARTDT handshake.
+	StepStartDT = "startdt"
+	// StepLinkReset is the IEC 101 link reset.
+	StepLinkReset = "link reset"
+	// StepInterrogation is the station interrogation.
+	StepInterrogation = "interrogation"
+	// StepClockSync is the clock synchronisation.
+	StepClockSync = "clock sync"
+)
+
+// Master errors.
+var (
+	// ErrInitTimeout reports a step that ran out of time.
+	ErrInitTimeout = errors.New("station: initialisation timeout")
+	// ErrRefused reports a negative activation confirmation.
+	ErrRefused = errors.New("station: request refused")
+)
+
+// InitError names the initialisation step that failed.
+type InitError struct {
+	Step string
+	Err  error
+}
+
+// Error renders the failing step.
+func (e *InitError) Error() string {
+	return fmt.Sprintf("station: initialisation step %q: %v", e.Step, e.Err)
+}
+
+// Unwrap exposes the step error for errors.Is.
+func (e *InitError) Unwrap() error { return e.Err }
+
+// Protocol selects the initialisation sequence.
+type Protocol uint8
+
+// Protocols.
+const (
+	// Proto104 starts with STARTDT and finishes with a clock synchronisation.
+	Proto104 Protocol = iota
+	// Proto101 starts with a link reset and stops after the interrogation.
+	Proto101
+)
+
+// MasterOptions configures a controlling station.
+type MasterOptions struct {
+	// CA is the common address of the controlled station.
+	CA uint16
+	// Fields fixes the ASDU header widths. Zero uses the IEC 104 defaults.
+	Fields iec.FieldLengths
+	// Protocol selects the initialisation sequence.
+	Protocol Protocol
+	// Timeout bounds each exchanged request. Zero uses DefaultMasterTimeout.
+	Timeout time.Duration
+	// QOI is the interrogation qualifier used during initialisation.
+	QOI uint8
+	// SkipClockSync omits the clock synchronisation step of a 104 start.
+	SkipClockSync bool
+	// OnASDU observes every successfully decoded inbound ASDU.
+	OnASDU func(*iec.ASDU)
+}
+
+// DefaultMasterTimeout bounds one request when MasterOptions.Timeout is zero.
+const DefaultMasterTimeout = 10 * time.Second
+
+func (o MasterOptions) timeout() time.Duration {
+	if o.Timeout <= 0 {
+		return DefaultMasterTimeout
+	}
+	return o.Timeout
+}
+
+// Master is a controlling station: a thin coordinator over a link. It owns one
+// dispatcher goroutine so the initialisation handshake and the request helpers
+// can share the single consumer of Recv.
+type Master struct {
+	l    link.Conn
+	opts MasterOptions
+
+	mu      sync.Mutex
+	waiters []*waiter
+	started bool
+
+	cancel context.CancelFunc
+	done   chan struct{}
+	once   sync.Once
+}
+
+// waiter is one outstanding request waiting for a matching answer.
+type waiter struct {
+	typ   iec.TypeID
+	ioa   uint32
+	match func(*iec.ASDU) (bool, error)
+	once  sync.Once
+	ch    chan error
+}
+
+// NewMaster returns a coordinator for l.
+func NewMaster(l link.Conn, o MasterOptions) (*Master, error) {
+	if l == nil {
+		return nil, errors.New("station: master needs a link")
+	}
+	if !o.Fields.Valid() {
+		o.Fields = iec.IEC104Fields()
+	}
+	if o.QOI == 0 {
+		o.QOI = QOIStation
+	}
+	return &Master{l: l, opts: o, done: make(chan struct{})}, nil
+}
+
+// Start runs the initialisation sequence: STARTDT, interrogation and clock sync
+// for 104; link reset and interrogation for 101. The failing step is named.
+func (m *Master) Start(ctx context.Context) error {
+	m.begin(ctx)
+	if err := m.l.Start(ctx); err != nil {
+		return &InitError{Step: m.startStep(), Err: err}
+	}
+	if err := m.Interrogate(ctx, m.opts.QOI); err != nil {
+		return &InitError{Step: StepInterrogation, Err: err}
+	}
+	if m.opts.Protocol == Proto104 && !m.opts.SkipClockSync {
+		if err := m.ClockSync(ctx, time.Now()); err != nil {
+			return &InitError{Step: StepClockSync, Err: err}
+		}
+	}
+	return nil
+}
+
+// startStep names the link start step for the configured protocol.
+func (m *Master) startStep() string {
+	if m.opts.Protocol == Proto101 {
+		return StepLinkReset
+	}
+	return StepStartDT
+}
+
+// Close stops the dispatcher and closes the link. It is idempotent.
+func (m *Master) Close() error {
+	m.once.Do(func() {
+		m.mu.Lock()
+		cancel := m.cancel
+		m.mu.Unlock()
+		if cancel == nil {
+			return // never started
+		}
+		cancel()
+		<-m.done
+	})
+	return m.l.Close()
+}
+
+// Interrogate sends C_IC_NA_1 and waits for the activation termination.
+func (m *Master) Interrogate(ctx context.Context, qoi uint8) error {
+	w := m.expect(iec.CICNA1, 0, interrogationAnswer)
+	defer m.forget(w)
+	a := &iec.ASDU{
+		Type:    iec.CICNA1,
+		Cause:   iec.Cause{Reason: iec.COTActivation},
+		CA:      m.opts.CA,
+		Objects: []iec.Object{&iec.Interrogation{IOA: 0, QOI: qoi}},
+	}
+	if err := m.request(ctx, a); err != nil {
+		return err
+	}
+	return w.wait(ctx, m.opts.timeout())
+}
+
+// ClockSync sends C_CS_NA_1 with t and waits for the confirmation.
+func (m *Master) ClockSync(ctx context.Context, t time.Time) error {
+	w := m.expect(iec.CCSNA1, 0, activationAnswer)
+	defer m.forget(w)
+	a := &iec.ASDU{
+		Type:    iec.CCSNA1,
+		Cause:   iec.Cause{Reason: iec.COTActivation},
+		CA:      m.opts.CA,
+		Objects: []iec.Object{&iec.ClockSync{IOA: 0, T: iec.CP56From(t)}},
+	}
+	return m.exchange(ctx, a, w)
+}
+
+// Select sends a select request and waits for the confirmation. The select
+// qualifier is set on the wire whatever the caller passed in.
+func (m *Master) Select(ctx context.Context, obj iec.Object) error {
+	return m.command(ctx, obj, true)
+}
+
+// Execute sends an execute request and waits for the confirmations.
+func (m *Master) Execute(ctx context.Context, obj iec.Object) error {
+	return m.command(ctx, obj, false)
+}
+
+// command sends one control ASDU with the wanted select qualifier.
+func (m *Master) command(ctx context.Context, obj iec.Object, sel bool) error {
+	typ, err := commandType(obj)
+	if err != nil {
+		return err
+	}
+	w := m.expect(typ, obj.Addr(), activationAnswer)
+	defer m.forget(w)
+	a := &iec.ASDU{
+		Type:    typ,
+		Cause:   iec.Cause{Reason: iec.COTActivation},
+		CA:      m.opts.CA,
+		Objects: []iec.Object{withSelect(obj, sel)},
+	}
+	return m.exchange(ctx, a, w)
+}
+
+// exchange sends one request and waits for its answer.
+func (m *Master) exchange(ctx context.Context, a *iec.ASDU, w *waiter) error {
+	if err := m.request(ctx, a); err != nil {
+		return err
+	}
+	return w.wait(ctx, m.opts.timeout())
+}
+
+// request encodes and sends one ASDU as class 1 data.
+func (m *Master) request(ctx context.Context, a *iec.ASDU) error {
+	pdu, err := a.Encode(m.opts.Fields)
+	if err != nil {
+		return err
+	}
+	return m.l.Send(ctx, pdu, link.SendOptions{Class: link.Class1})
+}
+
+// begin starts the dispatcher exactly once.
+func (m *Master) begin(ctx context.Context) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.started {
+		return
+	}
+	m.started = true
+	runCtx, cancel := context.WithCancel(ctx)
+	m.cancel = cancel
+	go m.run(runCtx)
+}
+
+// run is the single consumer of Recv.
+func (m *Master) run(ctx context.Context) {
+	defer close(m.done)
+	for {
+		select {
+		case <-ctx.Done():
+			m.failAll(ctx.Err())
+			return
+		case ev, ok := <-m.l.Recv():
+			if !ok {
+				m.failAll(link.ErrClosed)
+				return
+			}
+			m.onEvent(ev)
+		}
+	}
+}
+
+// onEvent decodes one link event and hands ASDUs to the observers.
+func (m *Master) onEvent(ev link.Event) {
+	switch ev.Kind {
+	case link.EventData:
+		a, err := iec.Decode(ev.PDU, m.opts.Fields)
+		if err != nil {
+			return
+		}
+		if m.opts.OnASDU != nil {
+			m.opts.OnASDU(a)
+		}
+		m.deliver(a)
+	case link.EventLinkDown:
+		err := ev.Err
+		if err == nil {
+			err = link.ErrClosed
+		}
+		m.failAll(err)
+	case link.EventTransferStopped:
+		m.failAll(link.ErrStopped)
+	}
+}
+
+// expect registers a waiter for the next matching ASDU.
+func (m *Master) expect(typ iec.TypeID, ioa uint32, match func(*iec.ASDU) (bool, error)) *waiter {
+	w := &waiter{typ: typ, ioa: ioa, match: match, ch: make(chan error, 1)}
+	m.mu.Lock()
+	m.waiters = append(m.waiters, w)
+	m.mu.Unlock()
+	return w
+}
+
+// forget unregisters a waiter that is no longer interesting.
+func (m *Master) forget(w *waiter) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	out := m.waiters[:0]
+	for _, cur := range m.waiters {
+		if cur != w {
+			out = append(out, cur)
+		}
+	}
+	m.waiters = out
+}
+
+// deliver matches one inbound ASDU against the waiters.
+func (m *Master) deliver(a *iec.ASDU) {
+	type hit struct {
+		w   *waiter
+		err error
+	}
+	var hits []hit
+	m.mu.Lock()
+	out := m.waiters[:0]
+	for _, w := range m.waiters {
+		if w.matches(a) {
+			done, err := w.match(a)
+			if done {
+				hits = append(hits, hit{w: w, err: err})
+				continue
+			}
+		}
+		out = append(out, w)
+	}
+	m.waiters = out
+	m.mu.Unlock()
+	for _, h := range hits {
+		h.w.finish(h.err)
+	}
+}
+
+// failAll completes every waiter with err.
+func (m *Master) failAll(err error) {
+	m.mu.Lock()
+	waiters := m.waiters
+	m.waiters = nil
+	m.mu.Unlock()
+	for _, w := range waiters {
+		w.finish(err)
+	}
+}
+
+// matches reports whether the ASDU belongs to this waiter.
+func (w *waiter) matches(a *iec.ASDU) bool {
+	if a.Type != w.typ {
+		return false
+	}
+	if w.ioa == 0 {
+		return true
+	}
+	for _, o := range a.Objects {
+		if o.Addr() == w.ioa {
+			return true
+		}
+	}
+	return false
+}
+
+// finish completes the waiter exactly once.
+func (w *waiter) finish(err error) {
+	w.once.Do(func() { w.ch <- err })
+}
+
+// wait blocks until the waiter completes or the deadline passes.
+func (w *waiter) wait(ctx context.Context, d time.Duration) error {
+	if d > 0 {
+		var cancel context.CancelFunc
+		ctx, cancel = context.WithTimeout(ctx, d)
+		defer cancel()
+	}
+	select {
+	case err := <-w.ch:
+		return err
+	case <-ctx.Done():
+		if errors.Is(ctx.Err(), context.DeadlineExceeded) {
+			return ErrInitTimeout
+		}
+		return ctx.Err()
+	}
+}
+
+// interrogationAnswer treats ACTTERM as completion and a negative confirmation
+// as refusal.
+func interrogationAnswer(a *iec.ASDU) (bool, error) {
+	switch a.Cause.Reason {
+	case iec.COTActivationTerminated:
+		return true, nil
+	case iec.COTActivationConfirm:
+		if a.Cause.PN {
+			return true, fmt.Errorf("%w: cause %s", ErrRefused, a.Cause)
+		}
+	}
+	return false, nil
+}
+
+// activationAnswer treats any activation confirmation as completion.
+func activationAnswer(a *iec.ASDU) (bool, error) {
+	if a.Cause.Reason != iec.COTActivationConfirm {
+		return false, nil
+	}
+	if a.Cause.PN {
+		return true, fmt.Errorf("%w: cause %s", ErrRefused, a.Cause)
+	}
+	return true, nil
+}
+
+// commandType reports the control type matching an information element.
+func commandType(obj iec.Object) (iec.TypeID, error) {
+	switch x := obj.(type) {
+	case *iec.SingleCommand:
+		return iec.CSCNA1, nil
+	case *iec.DoubleCommand:
+		return iec.CDCNA1, nil
+	case *iec.RegulatingStep:
+		return iec.CRCNA1, nil
+	case *iec.Setpoint:
+		return setpointType(x.Kind)
+	case *iec.BitstringCommand:
+		return iec.CBONA1, nil
+	default:
+		return 0, fmt.Errorf("%w: %T", ErrBadCommand, obj)
+	}
+}
+
+// setpointType maps a setpoint encoding to its command type.
+func setpointType(k iec.ValueKind) (iec.TypeID, error) {
+	switch k {
+	case iec.KindNormalized:
+		return iec.CSENA1, nil
+	case iec.KindScaled:
+		return iec.CSENB1, nil
+	case iec.KindFloat:
+		return iec.CSENC1, nil
+	default:
+		return 0, fmt.Errorf("%w: setpoint kind %d", ErrBadCommand, k)
+	}
+}
+
+// withSelect returns a copy of the command with the select qualifier applied.
+// C_BO_NA_1 carries no qualifier octet, so a bitstring command stays a direct
+// execute whatever the caller asks for.
+func withSelect(obj iec.Object, sel bool) iec.Object {
+	switch x := obj.(type) {
+	case *iec.SingleCommand:
+		c := *x
+		c.Qual.Select = sel
+		return &c
+	case *iec.DoubleCommand:
+		c := *x
+		c.Qual.Select = sel
+		return &c
+	case *iec.RegulatingStep:
+		c := *x
+		c.Qual.Select = sel
+		return &c
+	case *iec.Setpoint:
+		c := *x
+		c.Qual.Select = sel
+		return &c
+	default:
+		return obj
+	}
+}
