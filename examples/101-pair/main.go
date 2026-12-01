@@ -74,7 +74,7 @@ func run(parent context.Context, mode string) error {
 			fmt.Fprintln(os.Stderr, "outstation:", err)
 		}
 	}()
-	defer o.Close()
+	defer func() { _ = o.Close() }()
 	fmt.Println("step 2/5 outstation ready on link address 1")
 
 	mas, err := station.NewMaster(primary, station.MasterOptions{
@@ -85,7 +85,7 @@ func run(parent context.Context, mode string) error {
 	if err != nil {
 		return fmt.Errorf("master: %w", err)
 	}
-	defer mas.Close()
+	defer func() { _ = mas.Close() }()
 
 	if err := mas.Start(ctx); err != nil {
 		return fmt.Errorf("initialise: %w", err)

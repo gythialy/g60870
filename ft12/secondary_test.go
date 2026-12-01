@@ -2,7 +2,6 @@ package ft12
 
 import (
 	"bytes"
-	"context"
 	"errors"
 	"testing"
 	"time"
@@ -45,7 +44,7 @@ func (f *secondaryFixture) poll(t *testing.T, fn Func) Frame {
 // answer.
 func TestSecondaryAnswersPolls(t *testing.T) {
 	f := newSecondaryFixture(t, testOptions(), 1)
-	ctx := context.Background()
+	ctx := t.Context()
 
 	class2 := []byte{0x2A, 0x01, 0x07, 0x00}
 	if err := f.sec.Send(ctx, class2, link.SendOptions{Class: link.Class2}); err != nil {
@@ -76,7 +75,7 @@ func TestSecondaryAnswersPolls(t *testing.T) {
 // over on request.
 func TestSecondaryACDFollowUp(t *testing.T) {
 	f := newSecondaryFixture(t, testOptions(), 1)
-	ctx := context.Background()
+	ctx := t.Context()
 
 	first := []byte{0x01, 0x02}
 	second := []byte{0x03, 0x04}
@@ -112,7 +111,7 @@ func TestSecondaryACDFollowUp(t *testing.T) {
 // TestSecondaryClass1Wins checks the priority rule when both queues hold data.
 func TestSecondaryClass1Wins(t *testing.T) {
 	f := newSecondaryFixture(t, testOptions(), 1)
-	ctx := context.Background()
+	ctx := t.Context()
 
 	event := []byte{0x01, 0x01}
 	secondEvent := []byte{0x01, 0x02}
@@ -147,7 +146,7 @@ func TestSecondaryDFC(t *testing.T) {
 	opt := testOptions()
 	opt.QueueDepth = 2
 	f := newSecondaryFixture(t, opt, 1)
-	ctx := context.Background()
+	ctx := t.Context()
 
 	if err := f.sec.Send(ctx, []byte{0x01}, link.SendOptions{Class: link.Class1}); err != nil {
 		t.Fatal(err)
@@ -173,7 +172,7 @@ func TestSecondaryDFC(t *testing.T) {
 // answer goes out again and nothing is processed twice.
 func TestSecondaryDuplicateFrameRepeatsResponse(t *testing.T) {
 	f := newSecondaryFixture(t, testOptions(), 1)
-	ctx := context.Background()
+	ctx := t.Context()
 
 	queued := []byte{0x09, 0x08}
 	if err := f.sec.Send(ctx, queued, link.SendOptions{Class: link.Class1}); err != nil {
@@ -237,7 +236,7 @@ func TestSecondaryTogglesOnChangedFCB(t *testing.T) {
 // TestSecondaryResetClearsQueues checks the reset handshake.
 func TestSecondaryResetClearsQueues(t *testing.T) {
 	f := newSecondaryFixture(t, testOptions(), 1)
-	ctx := context.Background()
+	ctx := t.Context()
 
 	if err := f.sec.Send(ctx, []byte{0x01}, link.SendOptions{Class: link.Class1}); err != nil {
 		t.Fatal(err)
@@ -300,7 +299,7 @@ func TestSecondaryIgnoresForeignTraffic(t *testing.T) {
 func TestSecondaryNeverInitiates(t *testing.T) {
 	f := newSecondaryFixture(t, testOptions(), 1)
 
-	if err := f.sec.Start(context.Background()); err != nil {
+	if err := f.sec.Start(t.Context()); err != nil {
 		t.Fatalf("Start: %v", err)
 	}
 	if got := f.peer.frames(); len(got) != 0 {

@@ -84,6 +84,7 @@ const (
 // Category groups type identifiers by their role in the protocol.
 type Category uint8
 
+// Categories group type identifiers by protocol role.
 const (
 	CatMonitor Category = iota
 	CatControl

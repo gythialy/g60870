@@ -1,7 +1,6 @@
 package apci
 
 import (
-	"context"
 	"net"
 	"runtime"
 	"sync"
@@ -45,7 +44,7 @@ func newPipeSession(t *testing.T, opts Options) (*Conn, *fakeClock, *peer) {
 func startTransfer(t *testing.T, c *Conn, p *peer) {
 	t.Helper()
 	done := make(chan error, 1)
-	go func() { done <- c.Start(context.Background()) }()
+	go func() { done <- c.Start(t.Context()) }()
 	f := p.next()
 	if f.Format != FormatU || f.U != StartDTAct {
 		t.Fatalf("want STARTDT act, got %v", f)

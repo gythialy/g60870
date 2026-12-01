@@ -34,7 +34,7 @@ func loopbackOptions() Options {
 // exchange runs STARTDT from the client and one ASDU in each direction.
 func exchange(t *testing.T, client, server *Conn) {
 	t.Helper()
-	ctx := context.Background()
+	ctx := t.Context()
 	if err := client.Start(ctx); err != nil {
 		t.Fatalf("start: %v", err)
 	}
@@ -62,7 +62,7 @@ func exchange(t *testing.T, client, server *Conn) {
 
 func TestDialAndListen(t *testing.T) {
 	before := runtime.NumGoroutine()
-	ctx, cancel := context.WithCancel(context.Background())
+	ctx, cancel := context.WithCancel(t.Context())
 	defer cancel()
 
 	accepted := make(chan *Conn, 1)
@@ -97,7 +97,7 @@ func TestDialAndListen(t *testing.T) {
 
 func TestDialAndListenTLS(t *testing.T) {
 	before := runtime.NumGoroutine()
-	ctx, cancel := context.WithCancel(context.Background())
+	ctx, cancel := context.WithCancel(t.Context())
 	defer cancel()
 
 	cert, pool := selfSigned(t)
@@ -139,13 +139,13 @@ func TestDialRefused(t *testing.T) {
 	}
 	addr := ln.Addr().String()
 	_ = ln.Close()
-	if _, err := Dial(context.Background(), addr, loopbackOptions()); err == nil {
+	if _, err := Dial(t.Context(), addr, loopbackOptions()); err == nil {
 		t.Fatal("dial to a closed port succeeded")
 	}
 }
 
 func TestListenRequiresCallback(t *testing.T) {
-	if _, err := Listen(context.Background(), "127.0.0.1:0", loopbackOptions(), nil); err == nil {
+	if _, err := Listen(t.Context(), "127.0.0.1:0", loopbackOptions(), nil); err == nil {
 		t.Fatal("listen without a callback succeeded")
 	}
 }
@@ -183,7 +183,7 @@ func selfSigned(t *testing.T) (tls.Certificate, *x509.CertPool) {
 
 func TestListenStopsOnContextCancel(t *testing.T) {
 	before := runtime.NumGoroutine()
-	ctx, cancel := context.WithCancel(context.Background())
+	ctx, cancel := context.WithCancel(t.Context())
 	l, err := Listen(ctx, "127.0.0.1:0", loopbackOptions(), func(*Conn) {})
 	if err != nil {
 		t.Fatalf("listen: %v", err)

@@ -66,7 +66,7 @@ func TestPrimarySixFailuresDegradeToStatus(t *testing.T) {
 	f := newPrimaryFixture(t, testPrimaryOptions(), 1)
 	f.respondAcks()
 
-	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
 	defer cancel()
 	if err := f.prim.Start(ctx); err != nil {
 		t.Fatalf("Start: %v", err)
@@ -173,7 +173,7 @@ func TestPrimaryDeadAddressDoesNotBlockOthers(t *testing.T) {
 		}
 	}()
 
-	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
 	defer cancel()
 
 	// Address 1 is started too, and will keep failing in the background while
@@ -243,7 +243,7 @@ func TestPrimaryDeliversTrafficForAnotherAddress(t *testing.T) {
 		}
 	}()
 
-	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
 	defer cancel()
 	if err := f.prim.Start(ctx); err != nil {
 		t.Fatalf("Start: %v", err)
@@ -265,7 +265,7 @@ func TestPrimarySendNoReply(t *testing.T) {
 	f := newPrimaryFixture(t, testPrimaryOptions(), 1)
 	f.respondAcks()
 
-	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
 	defer cancel()
 	if err := f.prim.Start(ctx); err != nil {
 		t.Fatalf("Start: %v", err)
@@ -314,7 +314,7 @@ func TestPrimaryStartFailsWithoutPeer(t *testing.T) {
 	opt.MaxRetries = 2
 	f := newPrimaryFixture(t, opt, 1)
 
-	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
 	defer cancel()
 	if err := f.prim.Start(ctx); !errors.Is(err, link.ErrTimeout) {
 		t.Fatalf("Start error = %v, want link.ErrTimeout", err)
@@ -328,7 +328,7 @@ func TestPrimaryStartFailsWithoutPeer(t *testing.T) {
 func TestPrimaryRejectsUnknownAddress(t *testing.T) {
 	opt := testPrimaryOptions()
 	f := newPrimaryFixture(t, opt, 1)
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
 	defer cancel()
 
 	if _, err := f.prim.Link(AddrBroadcast); !errors.Is(err, ErrAddrOutOfRange) {

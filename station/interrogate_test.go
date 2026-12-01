@@ -25,7 +25,7 @@ func newTestOutstation(t *testing.T, opts OutstationOptions) (*Outstation, *Stor
 // fillScaled adds n consecutive scaled measurements starting at ioa 1.
 func fillScaled(t *testing.T, s *Store, n int, group int) {
 	t.Helper()
-	for i := 0; i < n; i++ {
+	for i := range n {
 		ioa := uint32(i + 1)
 		if err := s.Add(Point{IOA: ioa, Value: &iec.Scaled{Val: int16(i)}, Group: group}); err != nil {
 			t.Fatalf("add %d: %v", ioa, err)
@@ -133,7 +133,7 @@ func TestSecondInterrogationIsRejected(t *testing.T) {
 func TestInterrogationOfOneGroup(t *testing.T) {
 	o, store := newTestOutstation(t, OutstationOptions{CA: 1})
 	fillScaled(t, store, 3, 1)
-	for i := 0; i < 4; i++ {
+	for i := range 4 {
 		ioa := uint32(10 + i)
 		if err := store.Add(Point{IOA: ioa, Value: &iec.Scaled{}, Group: 2}); err != nil {
 			t.Fatalf("add %d: %v", ioa, err)

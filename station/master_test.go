@@ -1,7 +1,6 @@
 package station
 
 import (
-	"context"
 	"errors"
 	"strings"
 	"sync/atomic"
@@ -65,7 +64,7 @@ func outstationReply(a *iec.ASDU) []*iec.ASDU {
 
 func TestMasterInitialisation104(t *testing.T) {
 	m, conn := masterFor(t, MasterOptions{CA: 1, Protocol: Proto104}, outstationReply)
-	if err := m.Start(context.Background()); err != nil {
+	if err := m.Start(t.Context()); err != nil {
 		t.Fatalf("start: %v", err)
 	}
 	sent := conn.decoded(t, fields())
@@ -82,7 +81,7 @@ func TestMasterInitialisation104(t *testing.T) {
 
 func TestMasterInitialisation101SkipsClockSync(t *testing.T) {
 	m, conn := masterFor(t, MasterOptions{CA: 1, Protocol: Proto101}, outstationReply)
-	if err := m.Start(context.Background()); err != nil {
+	if err := m.Start(t.Context()); err != nil {
 		t.Fatalf("start: %v", err)
 	}
 	sent := conn.decoded(t, fields())
@@ -162,9 +161,9 @@ func TestMasterInitialisationNamesTheFailingStep(t *testing.T) {
 			if c.reply != nil {
 				conn.responder(t, fields(), stop, c.reply)
 			}
-			err = m.Start(context.Background())
-			var initErr *InitError
-			if !errors.As(err, &initErr) {
+			err = m.Start(t.Context())
+			initErr, ok := errors.AsType[*InitError](err)
+			if !ok {
 				t.Fatalf("error %v, want an InitError", err)
 			}
 			if initErr.Step != c.step {
@@ -179,7 +178,7 @@ func TestMasterInitialisationNamesTheFailingStep(t *testing.T) {
 
 func TestMasterClockSyncCanBeSkipped(t *testing.T) {
 	m, conn := masterFor(t, MasterOptions{CA: 1, SkipClockSync: true}, outstationReply)
-	if err := m.Start(context.Background()); err != nil {
+	if err := m.Start(t.Context()); err != nil {
 		t.Fatalf("start: %v", err)
 	}
 	if sent := conn.decoded(t, fields()); len(sent) != 1 {
@@ -189,10 +188,10 @@ func TestMasterClockSyncCanBeSkipped(t *testing.T) {
 
 func TestMasterInterrogateUsesTheQualifier(t *testing.T) {
 	m, conn := masterFor(t, MasterOptions{CA: 4}, outstationReply)
-	if err := m.Start(context.Background()); err != nil {
+	if err := m.Start(t.Context()); err != nil {
 		t.Fatalf("start: %v", err)
 	}
-	if err := m.Interrogate(context.Background(), QOIGroup1); err != nil {
+	if err := m.Interrogate(t.Context(), QOIGroup1); err != nil {
 		t.Fatalf("interrogate: %v", err)
 	}
 	sent := conn.decoded(t, fields())
@@ -208,8 +207,8 @@ func TestMasterInterrogateUsesTheQualifier(t *testing.T) {
 
 func TestMasterSelectAndExecuteSetTheQualifier(t *testing.T) {
 	m, conn := masterFor(t, MasterOptions{CA: 1}, outstationReply)
-	ctx := context.Background()
-	if err := m.Start(context.Background()); err != nil {
+	ctx := t.Context()
+	if err := m.Start(t.Context()); err != nil {
 		t.Fatalf("start: %v", err)
 	}
 	cmd := &iec.SingleCommand{IOA: 100, On: true}
@@ -252,10 +251,10 @@ func TestMasterRefusedInterrogationIsAnError(t *testing.T) {
 		return nack(a)
 	}
 	m, _ := masterFor(t, MasterOptions{CA: 1}, reply)
-	if err := m.Start(context.Background()); err != nil {
+	if err := m.Start(t.Context()); err != nil {
 		t.Fatalf("start: %v", err)
 	}
-	if err := m.Interrogate(context.Background(), QOIStation); !errors.Is(err, ErrRefused) {
+	if err := m.Interrogate(t.Context(), QOIStation); !errors.Is(err, ErrRefused) {
 		t.Fatalf("interrogate: %v, want ErrRefused", err)
 	}
 }
@@ -272,13 +271,13 @@ func TestMasterFailedLinkCompletesWaiters(t *testing.T) {
 		return nil // the second interrogation is left unanswered
 	}
 	m, conn := masterFor(t, MasterOptions{CA: 1, Timeout: 5 * time.Second}, reply)
-	if err := m.Start(context.Background()); err != nil {
+	if err := m.Start(t.Context()); err != nil {
 		t.Fatalf("start: %v", err)
 	}
 
 	before := conn.sentCount()
 	errCh := make(chan error, 1)
-	go func() { errCh <- m.Interrogate(context.Background(), QOIStation) }()
+	go func() { errCh <- m.Interrogate(t.Context(), QOIStation) }()
 	conn.waitSent(t, before+1) // the request has left the master
 	conn.recv <- link.Event{Kind: link.EventLinkDown, Err: link.ErrClosed}
 
@@ -311,7 +310,7 @@ func TestMasterCommandTypes(t *testing.T) {
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
 			m, conn := masterFor(t, MasterOptions{CA: 1}, outstationReply)
-			ctx := context.Background()
+			ctx := t.Context()
 			if err := m.Start(ctx); err != nil {
 				t.Fatalf("start: %v", err)
 			}
@@ -355,7 +354,7 @@ func commandQualifier(t *testing.T, a *iec.ASDU) bool {
 
 func TestMasterRejectsUnknownCommandObjects(t *testing.T) {
 	m, _ := masterFor(t, MasterOptions{CA: 1}, ack)
-	if err := m.Select(context.Background(), &iec.Read{IOA: 1}); !errors.Is(err, ErrBadCommand) {
+	if err := m.Select(t.Context(), &iec.Read{IOA: 1}); !errors.Is(err, ErrBadCommand) {
 		t.Fatalf("select: %v, want ErrBadCommand", err)
 	}
 	if _, err := commandType(&iec.Setpoint{Kind: 9}); !errors.Is(err, ErrBadCommand) {
@@ -385,12 +384,12 @@ func TestMasterStoppedTransferFailsWaiters(t *testing.T) {
 			return nil // the second interrogation is left unanswered
 		}
 	})
-	if err := m.Start(context.Background()); err != nil {
+	if err := m.Start(t.Context()); err != nil {
 		t.Fatalf("start: %v", err)
 	}
 	before := conn.sentCount()
 	errCh := make(chan error, 1)
-	go func() { errCh <- m.Interrogate(context.Background(), QOIStation) }()
+	go func() { errCh <- m.Interrogate(t.Context(), QOIStation) }()
 	conn.waitSent(t, before+1)
 	conn.recv <- link.Event{Kind: link.EventTransferStopped}
 

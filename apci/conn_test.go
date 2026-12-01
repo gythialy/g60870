@@ -27,7 +27,7 @@ func TestSendBeforeStartIsRejected(t *testing.T) {
 	c, _, p := newPipeSession(t, testOptions())
 	waitEvent(t, c.Recv(), link.EventLinkUp)
 
-	err := c.Send(context.Background(), interrogationASDU, link.SendOptions{})
+	err := c.Send(t.Context(), interrogationASDU, link.SendOptions{})
 	if !errors.Is(err, link.ErrStopped) {
 		t.Fatalf("want link.ErrStopped, got %v", err)
 	}
@@ -50,7 +50,7 @@ func TestStartConfirmsTransfer(t *testing.T) {
 	if got := c.State(); got != link.StateTransfer {
 		t.Fatalf("state %v, want transfer", got)
 	}
-	if err := c.Send(context.Background(), interrogationASDU, link.SendOptions{}); err != nil {
+	if err := c.Send(t.Context(), interrogationASDU, link.SendOptions{}); err != nil {
 		t.Fatalf("send: %v", err)
 	}
 	f := p.next()
@@ -68,7 +68,7 @@ func TestStartIsIdempotentInTransfer(t *testing.T) {
 	c, _, p := newPipeSession(t, testOptions())
 	startTransfer(t, c, p)
 
-	if err := c.Start(context.Background()); err != nil {
+	if err := c.Start(t.Context()); err != nil {
 		t.Fatalf("second start: %v", err)
 	}
 	p.silent() // no second STARTDT act
@@ -83,7 +83,7 @@ func TestSendWindowBlocksAndUnblocks(t *testing.T) {
 	c, _, p := newPipeSession(t, opts)
 	startTransfer(t, c, p)
 
-	ctx := context.Background()
+	ctx := t.Context()
 	for _, b := range [][]byte{{0x01}, {0x02}} {
 		if err := c.Send(ctx, b, link.SendOptions{}); err != nil {
 			t.Fatalf("send: %v", err)
@@ -134,12 +134,12 @@ func TestSendWindowContextCancel(t *testing.T) {
 	c, _, p := newPipeSession(t, opts)
 	startTransfer(t, c, p)
 
-	if err := c.Send(context.Background(), []byte{0x01}, link.SendOptions{}); err != nil {
+	if err := c.Send(t.Context(), []byte{0x01}, link.SendOptions{}); err != nil {
 		t.Fatalf("send: %v", err)
 	}
 	p.next()
 
-	ctx, cancel := context.WithCancel(context.Background())
+	ctx, cancel := context.WithCancel(t.Context())
 	held := make(chan error, 1)
 	go func() { held <- c.Send(ctx, []byte{0x02}, link.SendOptions{}) }()
 	select {
@@ -167,7 +167,7 @@ func TestT1ExpiryClosesLink(t *testing.T) {
 	c, clk, p := newPipeSession(t, opts)
 	startTransfer(t, c, p)
 
-	if err := c.Send(context.Background(), interrogationASDU, link.SendOptions{}); err != nil {
+	if err := c.Send(t.Context(), interrogationASDU, link.SendOptions{}); err != nil {
 		t.Fatalf("send: %v", err)
 	}
 	p.next()
@@ -197,7 +197,7 @@ func TestT1ClearedByAck(t *testing.T) {
 	c, clk, p := newPipeSession(t, opts)
 	startTransfer(t, c, p)
 
-	if err := c.Send(context.Background(), interrogationASDU, link.SendOptions{}); err != nil {
+	if err := c.Send(t.Context(), interrogationASDU, link.SendOptions{}); err != nil {
 		t.Fatalf("send: %v", err)
 	}
 	p.next()
@@ -322,7 +322,7 @@ func TestStopDTStopsTransfer(t *testing.T) {
 	if got := c.State(); got != link.StateLinkUp {
 		t.Fatalf("state %v, want link up", got)
 	}
-	err := c.Send(context.Background(), interrogationASDU, link.SendOptions{})
+	err := c.Send(t.Context(), interrogationASDU, link.SendOptions{})
 	if !errors.Is(err, link.ErrStopped) {
 		t.Fatalf("want link.ErrStopped, got %v", err)
 	}
@@ -453,7 +453,7 @@ func TestPiggybackedAcknowledgementReleasesWindow(t *testing.T) {
 	c, _, p := newPipeSession(t, opts)
 	startTransfer(t, c, p)
 
-	if err := c.Send(context.Background(), interrogationASDU, link.SendOptions{}); err != nil {
+	if err := c.Send(t.Context(), interrogationASDU, link.SendOptions{}); err != nil {
 		t.Fatalf("send: %v", err)
 	}
 	p.next()
@@ -465,7 +465,7 @@ func TestPiggybackedAcknowledgementReleasesWindow(t *testing.T) {
 	if f := p.next(); f.Format != FormatS || f.Recv != 1 {
 		t.Fatalf("want S(nr=1), got %v", f)
 	}
-	if err := c.Send(context.Background(), []byte{0x64, 0x01}, link.SendOptions{}); err != nil {
+	if err := c.Send(t.Context(), []byte{0x64, 0x01}, link.SendOptions{}); err != nil {
 		t.Fatalf("send after piggybacked ack: %v", err)
 	}
 	if f := p.next(); f.Send != 1 {
@@ -487,7 +487,7 @@ func TestResponderRoleAcceptsStartDT(t *testing.T) {
 	if got := c.State(); got != link.StateTransfer {
 		t.Fatalf("state %v, want transfer", got)
 	}
-	if err := c.Send(context.Background(), interrogationASDU, link.SendOptions{}); err != nil {
+	if err := c.Send(t.Context(), interrogationASDU, link.SendOptions{}); err != nil {
 		t.Fatalf("send: %v", err)
 	}
 	if f := p.next(); f.Format != FormatI {
@@ -546,7 +546,7 @@ func TestStartTimesOut(t *testing.T) {
 	c, clk, p := newPipeSession(t, opts)
 
 	done := make(chan error, 1)
-	go func() { done <- c.Start(context.Background()) }()
+	go func() { done <- c.Start(t.Context()) }()
 	if f := p.next(); f.U != StartDTAct {
 		t.Fatalf("want STARTDT act, got %v", f)
 	}
@@ -608,10 +608,10 @@ func TestCloseIsIdempotent(t *testing.T) {
 	if got := c.State(); got != link.StateDown {
 		t.Fatalf("state %v, want down", got)
 	}
-	if err := c.Send(context.Background(), interrogationASDU, link.SendOptions{}); err == nil {
+	if err := c.Send(t.Context(), interrogationASDU, link.SendOptions{}); err == nil {
 		t.Fatal("send after close returned nil")
 	}
-	if err := c.Start(context.Background()); err == nil {
+	if err := c.Start(t.Context()); err == nil {
 		t.Fatal("start after close returned nil")
 	}
 	p.close()
@@ -637,8 +637,8 @@ func TestOptionsValidation(t *testing.T) {
 		if _, err := opts.normalize(); !errors.Is(err, ErrConfig) {
 			t.Fatalf("%s: got %v, want ErrConfig", tc.name, err)
 		} else {
-			var ce *ConfigError
-			if !errors.As(err, &ce) || ce.Field != tc.field {
+			ce, ok := errors.AsType[*ConfigError](err)
+			if !ok || ce.Field != tc.field {
 				t.Fatalf("%s: reported %v, want field %s", tc.name, err, tc.field)
 			}
 		}
@@ -665,13 +665,13 @@ func TestQueuedSendIsRejectedOnClose(t *testing.T) {
 	c, _, p := newPipeSession(t, opts)
 	startTransfer(t, c, p)
 
-	if err := c.Send(context.Background(), interrogationASDU, link.SendOptions{}); err != nil {
+	if err := c.Send(t.Context(), interrogationASDU, link.SendOptions{}); err != nil {
 		t.Fatalf("send: %v", err)
 	}
 	p.next()
 
 	held := make(chan error, 1)
-	go func() { held <- c.Send(context.Background(), interrogationASDU, link.SendOptions{}) }()
+	go func() { held <- c.Send(t.Context(), interrogationASDU, link.SendOptions{}) }()
 	select {
 	case err := <-held:
 		t.Fatalf("send returned with a full window: %v", err)
@@ -708,7 +708,7 @@ func TestEmptyASDUIsNotDelivered(t *testing.T) {
 func TestSendRejectsOversizedPDU(t *testing.T) {
 	before := runtime.NumGoroutine()
 	c, _, p := newPipeSession(t, testOptions())
-	err := c.Send(context.Background(), make([]byte, MaxASDU+1), link.SendOptions{})
+	err := c.Send(t.Context(), make([]byte, MaxASDU+1), link.SendOptions{})
 	if !errors.Is(err, ErrBadLength) {
 		t.Fatalf("want ErrBadLength, got %v", err)
 	}
@@ -718,7 +718,7 @@ func TestSendRejectsOversizedPDU(t *testing.T) {
 func TestSendCancelledBeforeStart(t *testing.T) {
 	before := runtime.NumGoroutine()
 	c, _, p := newPipeSession(t, testOptions())
-	ctx, cancel := context.WithCancel(context.Background())
+	ctx, cancel := context.WithCancel(t.Context())
 	cancel()
 	if err := c.Send(ctx, interrogationASDU, link.SendOptions{}); !errors.Is(err, context.Canceled) {
 		t.Fatalf("want context.Canceled, got %v", err)

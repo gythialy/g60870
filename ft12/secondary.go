@@ -52,16 +52,14 @@ func NewSecondary(bus *Bus, addr uint16) (*Secondary, error) {
 		done:    make(chan struct{}),
 		stopped: make(chan struct{}),
 	}
-	s.wg.Add(2)
-	go s.watch()
-	go s.run()
+	s.wg.Go(s.watch)
+	s.wg.Go(s.run)
 	return s, nil
 }
 
 // watch closes the aggregate stop channel when either this station or the bus
 // shuts down.
 func (s *Secondary) watch() {
-	defer s.wg.Done()
 	select {
 	case <-s.done:
 	case <-s.bus.Done():
@@ -135,7 +133,6 @@ func (s *Secondary) isClosed() bool {
 }
 
 func (s *Secondary) run() {
-	defer s.wg.Done()
 	defer close(s.events)
 	for {
 		select {

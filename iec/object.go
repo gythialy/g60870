@@ -12,6 +12,7 @@ type Object interface {
 // parameters, which share one struct shape.
 type ValueKind uint8
 
+// Numeric encodings used by setpoints and parameters.
 const (
 	KindNormalized ValueKind = iota
 	KindScaled
@@ -241,34 +242,89 @@ type SetpointQualifier struct {
 	Qual   uint8
 }
 
-func (o *SinglePoint) Addr() uint32          { return o.IOA }
-func (o *DoublePoint) Addr() uint32          { return o.IOA }
-func (o *StepPosition) Addr() uint32         { return o.IOA }
-func (o *Bitstring32) Addr() uint32          { return o.IOA }
-func (o *Normalized) Addr() uint32           { return o.IOA }
-func (o *Scaled) Addr() uint32               { return o.IOA }
-func (o *Float) Addr() uint32                { return o.IOA }
-func (o *Counter) Addr() uint32              { return o.IOA }
-func (o *PackedSinglePoint) Addr() uint32    { return o.IOA }
-func (o *ProtectionEvent) Addr() uint32      { return o.IOA }
-func (o *EndOfInit) Addr() uint32            { return o.IOA }
-func (o *SingleCommand) Addr() uint32        { return o.IOA }
-func (o *DoubleCommand) Addr() uint32        { return o.IOA }
-func (o *RegulatingStep) Addr() uint32       { return o.IOA }
-func (o *Setpoint) Addr() uint32             { return o.IOA }
-func (o *BitstringCommand) Addr() uint32     { return o.IOA }
-func (o *Interrogation) Addr() uint32        { return o.IOA }
+// Addr implements Object.
+func (o *SinglePoint) Addr() uint32 { return o.IOA }
+
+// Addr implements Object.
+func (o *DoublePoint) Addr() uint32 { return o.IOA }
+
+// Addr implements Object.
+func (o *StepPosition) Addr() uint32 { return o.IOA }
+
+// Addr implements Object.
+func (o *Bitstring32) Addr() uint32 { return o.IOA }
+
+// Addr implements Object.
+func (o *Normalized) Addr() uint32 { return o.IOA }
+
+// Addr implements Object.
+func (o *Scaled) Addr() uint32 { return o.IOA }
+
+// Addr implements Object.
+func (o *Float) Addr() uint32 { return o.IOA }
+
+// Addr implements Object.
+func (o *Counter) Addr() uint32 { return o.IOA }
+
+// Addr implements Object.
+func (o *PackedSinglePoint) Addr() uint32 { return o.IOA }
+
+// Addr implements Object.
+func (o *ProtectionEvent) Addr() uint32 { return o.IOA }
+
+// Addr implements Object.
+func (o *EndOfInit) Addr() uint32 { return o.IOA }
+
+// Addr implements Object.
+func (o *SingleCommand) Addr() uint32 { return o.IOA }
+
+// Addr implements Object.
+func (o *DoubleCommand) Addr() uint32 { return o.IOA }
+
+// Addr implements Object.
+func (o *RegulatingStep) Addr() uint32 { return o.IOA }
+
+// Addr implements Object.
+func (o *Setpoint) Addr() uint32 { return o.IOA }
+
+// Addr implements Object.
+func (o *BitstringCommand) Addr() uint32 { return o.IOA }
+
+// Addr implements Object.
+func (o *Interrogation) Addr() uint32 { return o.IOA }
+
+// Addr implements Object.
 func (o *CounterInterrogation) Addr() uint32 { return o.IOA }
-func (o *Read) Addr() uint32                 { return o.IOA }
-func (o *ClockSync) Addr() uint32            { return o.IOA }
-func (o *TestCommand) Addr() uint32          { return o.IOA }
-func (o *ResetProcess) Addr() uint32         { return o.IOA }
-func (o *DelayAcquisition) Addr() uint32     { return o.IOA }
-func (o *TestWithTime) Addr() uint32         { return o.IOA }
-func (o *Parameter) Addr() uint32            { return o.IOA }
-func (o *ParameterActivation) Addr() uint32  { return o.IOA }
-func (o *File) Addr() uint32                 { return o.IOA }
-func (o *Raw) Addr() uint32                  { return o.IOA }
+
+// Addr implements Object.
+func (o *Read) Addr() uint32 { return o.IOA }
+
+// Addr implements Object.
+func (o *ClockSync) Addr() uint32 { return o.IOA }
+
+// Addr implements Object.
+func (o *TestCommand) Addr() uint32 { return o.IOA }
+
+// Addr implements Object.
+func (o *ResetProcess) Addr() uint32 { return o.IOA }
+
+// Addr implements Object.
+func (o *DelayAcquisition) Addr() uint32 { return o.IOA }
+
+// Addr implements Object.
+func (o *TestWithTime) Addr() uint32 { return o.IOA }
+
+// Addr implements Object.
+func (o *Parameter) Addr() uint32 { return o.IOA }
+
+// Addr implements Object.
+func (o *ParameterActivation) Addr() uint32 { return o.IOA }
+
+// Addr implements Object.
+func (o *File) Addr() uint32 { return o.IOA }
+
+// Addr implements Object.
+func (o *Raw) Addr() uint32 { return o.IOA }
 
 func (*SinglePoint) object()          {}
 func (*DoublePoint) object()          {}

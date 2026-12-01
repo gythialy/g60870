@@ -90,16 +90,14 @@ func NewPrimary(bus *Bus, addr uint16) (*Primary, error) {
 	}
 	l := p.newLink(addr)
 	p.defaultLink = l
-	p.wg.Add(2)
-	go p.watch()
-	go p.run()
+	p.wg.Go(p.watch)
+	p.wg.Go(p.run)
 	return p, nil
 }
 
 // watch closes the aggregate stop channel when either this link or the bus
 // shuts down, so every goroutine of the primary can wait on one channel.
 func (p *Primary) watch() {
-	defer p.wg.Done()
 	select {
 	case <-p.done:
 	case <-p.bus.Done():
@@ -266,7 +264,6 @@ func (p *Primary) call(ctx context.Context, fn func() error) error {
 }
 
 func (p *Primary) run() {
-	defer p.wg.Done()
 	defer p.shutdown()
 	for {
 		if !p.drainCommands() {
@@ -324,7 +321,7 @@ func (p *Primary) round() bool {
 	p.mu.Unlock()
 
 	busy := false
-	for i := 0; i < n; i++ {
+	for i := range n {
 		if p.step(live[(p.rr+i)%n]) {
 			busy = true
 		}

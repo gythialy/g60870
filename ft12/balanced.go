@@ -61,16 +61,14 @@ func NewBalanced(bus *Bus, addr, peer uint16) (*Balanced, error) {
 		done:    make(chan struct{}),
 		stopped: make(chan struct{}),
 	}
-	b.wg.Add(2)
-	go b.watch()
-	go b.run()
+	b.wg.Go(b.watch)
+	b.wg.Go(b.run)
 	return b, nil
 }
 
 // watch closes the aggregate stop channel when either this station or the bus
 // shuts down.
 func (b *Balanced) watch() {
-	defer b.wg.Done()
 	select {
 	case <-b.done:
 	case <-b.bus.Done():
@@ -160,7 +158,6 @@ func (b *Balanced) call(ctx context.Context, fn func() error) error {
 }
 
 func (b *Balanced) run() {
-	defer b.wg.Done()
 	defer close(b.events)
 	for {
 		// Yield: a frame that is already on the line wins over a new exchange.

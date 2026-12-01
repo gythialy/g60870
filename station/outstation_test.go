@@ -20,7 +20,7 @@ func started(t *testing.T, opts OutstationOptions) (*Outstation, *fakeConn, *Sto
 	if err != nil {
 		t.Fatalf("new outstation: %v", err)
 	}
-	ctx, cancel := context.WithCancel(context.Background())
+	ctx, cancel := context.WithCancel(t.Context())
 	t.Cleanup(cancel)
 	t.Cleanup(func() { _ = o.Close() })
 	if err := o.Start(ctx); err != nil {
@@ -104,7 +104,7 @@ func TestOutstationChannelsChangesAheadOfMeasurements(t *testing.T) {
 
 	// Fill the queue with measurements first, then publish a change: the
 	// dispatcher must send the change before the bulk answer.
-	for i := 0; i < 50; i++ {
+	for i := range 50 {
 		o.queue.Push(Frame{Prio: PrioMeasurement, ASDU: &iec.ASDU{
 			Type:    iec.MMENB1,
 			Cause:   iec.Cause{Reason: iec.COTPeriodic},
@@ -172,7 +172,7 @@ func TestOutstationStartPropagatesLinkErrors(t *testing.T) {
 	if err != nil {
 		t.Fatalf("new outstation: %v", err)
 	}
-	if err := o.Start(context.Background()); err == nil {
+	if err := o.Start(t.Context()); err == nil {
 		t.Fatal("start ignored the link error")
 	}
 	if err := o.Close(); err != nil {

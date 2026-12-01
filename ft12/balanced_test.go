@@ -54,7 +54,7 @@ func TestBalancedBothSidesInitiate(t *testing.T) {
 	opt.Timeout = time.Second
 	p := newBalancedPair(t, opt)
 
-	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	ctx, cancel := context.WithTimeout(t.Context(), 20*time.Second)
 	defer cancel()
 
 	// Reset both directions first, one after the other, so each station has
@@ -79,7 +79,7 @@ func TestBalancedBothSidesInitiate(t *testing.T) {
 	errs := make(chan error, 2)
 	go func() { errs <- p.a.Send(ctx, fromA, link.SendOptions{}) }()
 	go func() { errs <- p.b.Send(ctx, fromB, link.SendOptions{}) }()
-	for i := 0; i < 2; i++ {
+	for range 2 {
 		select {
 		case err := <-errs:
 			if err != nil {
@@ -104,7 +104,7 @@ func TestBalancedPerDirectionFCB(t *testing.T) {
 	opt := testOptions()
 	opt.Timeout = time.Second
 	p := newBalancedPair(t, opt)
-	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	ctx, cancel := context.WithTimeout(t.Context(), 20*time.Second)
 	defer cancel()
 
 	if err := p.a.Start(ctx); err != nil {
@@ -114,7 +114,7 @@ func TestBalancedPerDirectionFCB(t *testing.T) {
 		t.Fatalf("b.Start: %v", err)
 	}
 
-	for i := 0; i < 2; i++ {
+	for i := range 2 {
 		if err := p.a.Send(ctx, []byte{byte(i)}, link.SendOptions{}); err != nil {
 			t.Fatalf("a.Send %d: %v", i, err)
 		}
@@ -131,7 +131,7 @@ func TestBalancedPerDirectionFCB(t *testing.T) {
 func TestBalancedSendNoReply(t *testing.T) {
 	opt := testOptions()
 	p := newBalancedPair(t, opt)
-	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
 	defer cancel()
 
 	payload := []byte{0x2D, 0x01}
@@ -152,7 +152,7 @@ func TestBalancedCloseIsIdempotent(t *testing.T) {
 	if err := p.a.Close(); err != nil {
 		t.Fatalf("second Close: %v", err)
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
+	ctx, cancel := context.WithTimeout(t.Context(), time.Second)
 	defer cancel()
 	if err := p.a.Send(ctx, []byte{1}, link.SendOptions{}); !errors.Is(err, link.ErrClosed) {
 		t.Fatalf("Send after Close = %v, want link.ErrClosed", err)

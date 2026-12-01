@@ -75,18 +75,17 @@ func TestMonitorTypesRoundTrip(t *testing.T) {
 		{Type: MPSNA1, Cause: Cause{Reason: COTSpontaneous}, CA: 1, Objects: []Object{
 			&PackedSinglePoint{IOA: 109, SP: 0x0003, CD: 0x0001}}},
 		{Type: MEPTA1, Cause: Cause{Reason: COTSpontaneous}, CA: 1, Objects: []Object{
-			&ProtectionEvent{IOA: 110, Event: 0x01, Elapsed: 120, T: CP56From(ts).ptr()}}},
+			&ProtectionEvent{IOA: 110, Event: 0x01, Elapsed: 120, T: new(CP56From(ts))}}},
 		{Type: MEPTB1, Cause: Cause{Reason: COTSpontaneous}, CA: 1, Objects: []Object{
-			&ProtectionEvent{IOA: 111, Event: 0x05, Q: ProtectionQuality{NT: true}, Elapsed: 60, T: CP56From(ts).ptr()}}},
+			&ProtectionEvent{IOA: 111, Event: 0x05, Q: ProtectionQuality{NT: true}, Elapsed: 60, T: new(CP56From(ts))}}},
 		{Type: MSPTB1, Cause: Cause{Reason: COTSpontaneous}, CA: 1, Objects: []Object{
-			&SinglePoint{IOA: 112, Val: true, T: CP56From(ts).ptr()}}},
+			&SinglePoint{IOA: 112, Val: true, T: new(CP56From(ts))}}},
 		{Type: MMETF1, Cause: Cause{Reason: COTSpontaneous}, CA: 1, Objects: []Object{
-			&Float{IOA: 113, Val: -1.25, T: CP56From(ts).ptr()}}},
+			&Float{IOA: 113, Val: -1.25, T: new(CP56From(ts))}}},
 		{Type: MEINA1, Cause: Cause{Reason: COTInitialized}, CA: 1, Objects: []Object{
 			&EndOfInit{IOA: 0, Cause: 4}}},
 	}
 	for _, a := range cases {
-		a := a
 		t.Run(a.Type.String(), func(t *testing.T) {
 			roundTrip(t, a, fl)
 		})
@@ -100,7 +99,7 @@ func TestControlTypesRoundTrip(t *testing.T) {
 		{Type: CSCNA1, Cause: Cause{Reason: COTActivation}, CA: 1, Objects: []Object{
 			&SingleCommand{IOA: 6001, On: true, Qual: CommandQualifier{Select: true}}}},
 		{Type: CDCTA1, Cause: Cause{Reason: COTActivation}, CA: 1, Objects: []Object{
-			&DoubleCommand{IOA: 6002, State: 2, T: CP56From(ts).ptr()}}},
+			&DoubleCommand{IOA: 6002, State: 2, T: new(CP56From(ts))}}},
 		{Type: CRCNA1, Cause: Cause{Reason: COTActivation}, CA: 1, Objects: []Object{
 			&RegulatingStep{IOA: 6003, Step: 1}}},
 		{Type: CSENA1, Cause: Cause{Reason: COTActivation}, CA: 1, Objects: []Object{
@@ -108,7 +107,7 @@ func TestControlTypesRoundTrip(t *testing.T) {
 		{Type: CSENB1, Cause: Cause{Reason: COTActivation}, CA: 1, Objects: []Object{
 			&Setpoint{IOA: 6005, Kind: KindScaled, S: 555}}},
 		{Type: CSETC1, Cause: Cause{Reason: COTActivation}, CA: 1, Objects: []Object{
-			&Setpoint{IOA: 6006, Kind: KindFloat, F: 12.5, T: CP56From(ts).ptr()}}},
+			&Setpoint{IOA: 6006, Kind: KindFloat, F: 12.5, T: new(CP56From(ts))}}},
 		{Type: CBONA1, Cause: Cause{Reason: COTActivation}, CA: 1, Objects: []Object{
 			&BitstringCommand{IOA: 6007, Val: 0x0f0f0f0f}}},
 		{Type: CCSNA1, Cause: Cause{Reason: COTActivation}, CA: 1, Objects: []Object{
@@ -119,7 +118,6 @@ func TestControlTypesRoundTrip(t *testing.T) {
 			&ParameterActivation{IOA: 5, QPA: 2}}},
 	}
 	for _, a := range cases {
-		a := a
 		t.Run(a.Type.String(), func(t *testing.T) {
 			roundTrip(t, a, fl)
 		})
@@ -129,7 +127,7 @@ func TestControlTypesRoundTrip(t *testing.T) {
 func TestSequenceRoundTrip(t *testing.T) {
 	fl := IEC104Fields()
 	a := &ASDU{Type: MMENC1, Cause: Cause{Reason: COTInterrogatedStation}, CA: 1, SQ: true}
-	for i := 0; i < 3; i++ {
+	for i := range 3 {
 		a.Objects = append(a.Objects, &Float{IOA: uint32(4001 + i), Val: float32(i) + 0.5})
 	}
 	got := roundTrip(t, a, fl)
@@ -194,6 +192,3 @@ func TestRegisterRejectsStandardType(t *testing.T) {
 		t.Fatalf("want ErrReservedType, got %v", err)
 	}
 }
-
-// ptr returns a pointer to the tag, for compact literals.
-func (c CP56Time2a) ptr() *CP56Time2a { return &c }

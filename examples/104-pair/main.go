@@ -36,7 +36,7 @@ func run(parent context.Context) error {
 	if err != nil {
 		return fmt.Errorf("listen: %w", err)
 	}
-	defer ln.Close()
+	defer func() { _ = ln.Close() }()
 	fmt.Println("step 1/5 outstation listening on", ln.Addr())
 
 	conn, err := apci.Dial(ctx, ln.Addr().String(), opts)
@@ -48,7 +48,7 @@ func run(parent context.Context) error {
 	if err != nil {
 		return fmt.Errorf("master: %w", err)
 	}
-	defer m.Close()
+	defer func() { _ = m.Close() }()
 	fmt.Println("step 2/5 connected")
 
 	select {
@@ -80,7 +80,7 @@ func run(parent context.Context) error {
 }
 
 func serve(ctx context.Context, c *apci.Conn, ready chan<- struct{}) {
-	defer c.Close()
+	defer func() { _ = c.Close() }()
 
 	o, err := station.NewOutstation(c, station.OutstationOptions{CA: 1})
 	if err != nil {

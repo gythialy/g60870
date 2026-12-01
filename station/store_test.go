@@ -97,7 +97,7 @@ func TestStoreFeedIsBounded(t *testing.T) {
 func TestStoreSnapshotIsOrdered(t *testing.T) {
 	const n = 10000
 	s := NewStore(n)
-	for i := 0; i < n; i++ {
+	for i := range n {
 		// A stride coprime with n scatters the insertion order.
 		ioa := uint32((i * 7919) % n)
 		group := int(ioa%GroupCount) + 1
@@ -167,7 +167,7 @@ func TestStoreConcurrentAccess(t *testing.T) {
 
 	// Interrogation-style snapshots must stay consistent and ordered while the
 	// table is being written.
-	for i := 0; i < 200; i++ {
+	for range 200 {
 		snap := s.Snapshot()
 		if len(snap) != n {
 			t.Fatalf("snapshot holds %d points, want %d", len(snap), n)

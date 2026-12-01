@@ -309,7 +309,7 @@ func TestCtrlAccessors(t *testing.T) {
 // TestCtrlBitProperties walks every possible control octet, so no bit can move
 // without failing a test.
 func TestCtrlBitProperties(t *testing.T) {
-	for i := 0; i < 256; i++ {
+	for i := range 256 {
 		c := Ctrl(i)
 		if c.Primary() != (i&0x40 != 0) {
 			t.Fatalf("%#02x: primary bit", i)

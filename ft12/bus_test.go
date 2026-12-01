@@ -231,7 +231,7 @@ func TestBusExclusiveDirection(t *testing.T) {
 	defer func() { _ = bus.Close() }()
 
 	var wg sync.WaitGroup
-	for i := 0; i < 2; i++ {
+	for i := range 2 {
 		wg.Add(1)
 		go func(addr byte) {
 			defer wg.Done()
@@ -255,7 +255,7 @@ func TestBusExclusiveDirection(t *testing.T) {
 
 	// Both frames arrive whole on the far end, in one write each.
 	seen := map[byte]bool{}
-	for i := 0; i < 2; i++ {
+	for i := range 2 {
 		got, err := ReadFrame(pair.B)
 		if err != nil {
 			t.Fatalf("read frame %d: %v", i, err)
@@ -359,7 +359,7 @@ func TestBusCloseStopsReader(t *testing.T) {
 func TestBusLinkReset(t *testing.T) {
 	h := newUnbalanced(t, testOptions(), 1)
 
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
 	defer cancel()
 	if err := h.prim.Start(ctx); err != nil {
 		t.Fatalf("Start: %v", err)
@@ -400,7 +400,7 @@ func TestBusLinkReset(t *testing.T) {
 func TestBusPollingCadence(t *testing.T) {
 	opt := testOptions()
 	h := newUnbalanced(t, opt, 1)
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
 	defer cancel()
 	if err := h.prim.Start(ctx); err != nil {
 		t.Fatalf("Start: %v", err)
@@ -435,7 +435,7 @@ func TestBusPollingCadence(t *testing.T) {
 // a class 1 poll and delivers the queued event.
 func TestBusACDFollowUp(t *testing.T) {
 	h := newUnbalanced(t, testOptions(), 1)
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
 	defer cancel()
 	if err := h.prim.Start(ctx); err != nil {
 		t.Fatalf("Start: %v", err)
@@ -627,7 +627,7 @@ func TestNoGoroutineLeakAfterClose(t *testing.T) {
 
 	opt := testOptions()
 	h := newUnbalanced(t, opt, 1)
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
 	defer cancel()
 	if err := h.prim.Start(ctx); err != nil {
 		t.Fatalf("Start: %v", err)
@@ -688,7 +688,7 @@ func TestBusAddrMultiplexing(t *testing.T) {
 		}
 	}()
 
-	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
 	defer cancel()
 	if err := second.Start(ctx); err != nil {
 		t.Fatalf("Start of address 2: %v", err)

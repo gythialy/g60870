@@ -1,7 +1,7 @@
 package apci
 
 import (
-	"sort"
+	"slices"
 	"sync"
 	"testing"
 	"time"
@@ -59,7 +59,7 @@ func (c *fakeClock) Advance(d time.Duration) {
 	c.timers = keep
 	c.mu.Unlock()
 
-	sort.Slice(due, func(i, j int) bool { return due[i].at.Before(due[j].at) })
+	slices.SortFunc(due, func(a, b *fakeTimer) int { return a.at.Compare(b.at) })
 	for _, t := range due {
 		select {
 		case t.ch <- now:

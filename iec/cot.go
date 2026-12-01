@@ -5,6 +5,7 @@ import "fmt"
 // COT is the cause of transmission (IEC 60870-5-3).
 type COT uint8
 
+// Causes of transmission defined by IEC 60870-5-3 and the profiles.
 const (
 	COTPeriodic             COT = 1
 	COTBackground           COT = 2
