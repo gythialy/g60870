@@ -22,6 +22,14 @@ is in [`docs/design/performance-baseline.md`](docs/design/performance-baseline.m
 - `station`: `ErrBadQCC` now names a reserved RQT (6..63); the previous guard refused
   every qualifier in `0xC0`, i.e. all three freeze and reset requests.
 
+### Fixed
+
+- `station`: a negative answer ends an activation wait. The master now treats causes
+  44-47 and ACT_TERM as answers to `SetParameter`, `ActivateParameter`, `UploadFile`,
+  `Read`, `Interrogate`, `CounterInterrogate` and the commands, so a refused request
+  returns `ErrRefused` naming the cause instead of burning the T1 timeout. The
+  negative-confirmation branch that was unreachable for a refusal now runs.
+
 ## v0.1.0 — 2026-12-01
 
 First release. One application layer shared by the two protocols, an IEC 60870-5-104

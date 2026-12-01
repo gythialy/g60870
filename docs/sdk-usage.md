@@ -137,6 +137,10 @@ types 120–127. A nil `Files` answers file requests with COT 47.
 
 ## Notes
 
+- A refused request returns as soon as the refusal arrives, not at T1: the master
+  ends every activation wait on causes 44-47 (unknown type, cause, common address,
+  object address) as well as on COT 7 and 10, and reports `ErrRefused` naming the
+  cause.
 - Counter interrogation honours the QCC freeze qualifier: FRZ 1 freezes, 2 freezes
   and resets, 3 resets, and a read (FRZ 0) reports the frozen snapshot until the
   next freeze or reset. A freeze or a reset is confirmed on its own — the master
