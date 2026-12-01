@@ -40,8 +40,11 @@ const (
 	CounterReset uint8 = 3
 )
 
-// CounterQualifier builds a QCC out of a request and a freeze qualifier. The
-// encoder narrows silently, so both arguments are masked to their field.
+// CounterQualifier builds a QCC out of a request and a freeze qualifier. Both
+// arguments are masked to their field rather than rejected, because this builds
+// an octet and nothing else: an out-of-range frz becomes 0 instead of failing.
+// Validation belongs where the request is sent — CounterInterrogate refuses a
+// reserved RQT before the frame is encoded.
 func CounterQualifier(rqt, frz uint8) uint8 {
 	return rqt&qccRqtMask | frz<<qccFrzShift
 }
