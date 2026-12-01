@@ -1,0 +1,26 @@
+# Binaries
+/go60870
+/cmd/iec101ctl/iec101ctl
+/cmd/iec104ctl/iec104ctl
+/cmd/outstation/outstation
+*.exe
+*.test
+*.out
+
+# Test and coverage artefacts
+coverage.txt
+coverage.html
+*.prof
+
+# Editors
+.idea/
+.vscode/
+*.swp
+*~
+
+# OS
+.DS_Store
+
+# Local scratch
+/tmp/
+/.alma-snapshots/
