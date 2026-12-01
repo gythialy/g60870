@@ -586,6 +586,7 @@ func (c *Conn) onAck(nr uint16) error {
 		c.log.Warn("apci: acknowledgement outside the window, ignoring", "nr", nr)
 		return nil
 	}
+	c.stats.Acks.Add(1)
 	c.unacked = -diff
 	c.syncT1()
 	c.flush()

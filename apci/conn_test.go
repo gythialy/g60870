@@ -203,6 +203,9 @@ func TestT1ClearedByAck(t *testing.T) {
 	p.next()
 	clk.waitFor(t, "t1 armed", func() bool { return clk.pending() >= 2 })
 	p.send(SFrame(1))
+	// Wait for the acknowledgement to be applied, not for a timer count: the
+	// counter is the cause, the timer is one of its effects.
+	clk.waitFor(t, "acknowledgement applied", func() bool { return c.Stats().Acks.Load() == 1 })
 	clk.waitFor(t, "t1 disarmed by the acknowledgement", func() bool { return clk.pending() == 1 })
 
 	// A full t1 period after the acknowledgement must not close the link.
