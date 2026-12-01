@@ -50,7 +50,13 @@ func (a *ASDU) AppendTo(dst []byte, fl FieldLengths) ([]byte, error) {
 		}
 	}
 
-	e := NewEncoder(dst)
+	if a.Type >= 128 {
+		if c, ok := lookup(a.Type); ok {
+			return a.appendRegistered(dst, fl, c)
+		}
+	}
+
+	e := &Encoder{b: dst[:0]}
 	e.U8(uint8(a.Type))
 	n := len(a.Objects)
 	if a.SQ {
@@ -92,7 +98,13 @@ func DecodeInto(dst *ASDU, buf []Object, b []byte, fl FieldLengths) (*ASDU, erro
 	if err := fl.Validate(); err != nil {
 		return nil, err
 	}
-	d := NewDecoder(b)
+	if len(b) > 0 && TypeID(b[0]) >= 128 {
+		if c, ok := lookup(TypeID(b[0])); ok {
+			return decodeRegistered(dst, buf, b, fl, c)
+		}
+	}
+
+	d := &Decoder{b: b}
 
 	t := TypeID(d.U8())
 	vsq := d.U8()
@@ -118,16 +130,7 @@ func DecodeInto(dst *ASDU, buf []Object, b []byte, fl FieldLengths) (*ASDU, erro
 	}
 	switch {
 	case t >= 128:
-		if c, ok := lookup(t); ok {
-			addr := readIOA(d, fl.IOA)
-			o, err := c.Decode(d, addr, fl)
-			if err != nil {
-				return nil, err
-			}
-			objects = append(objects, o)
-			break
-		}
-		// Private type: IOA followed by an opaque payload.
+		// Private type without a codec: IOA followed by an opaque payload.
 		addr := readIOA(d, fl.IOA)
 		rest := make([]byte, d.Remaining())
 		copy(rest, d.Bytes(d.Remaining()))
@@ -637,9 +640,6 @@ func encodeValue(e *Encoder, t TypeID, o Object) error {
 		}
 		e.U8(v.QPA)
 	default:
-		if c, ok := lookup(t); ok {
-			return c.Encode(e, o)
-		}
 		switch v := o.(type) {
 		case *File:
 			e.Append(v.Data)
@@ -722,4 +722,61 @@ func TagOf(o Object) *CP56Time2a {
 		return v.T
 	}
 	return nil
+}
+
+// appendRegistered encodes an extension type. It is deliberately separate from
+// AppendTo: the indirect call through the codec would make the encoder escape
+// and force an allocation on every standard frame.
+func (a *ASDU) appendRegistered(dst []byte, fl FieldLengths, c Codec) ([]byte, error) {
+	e := NewEncoder(dst)
+	e.U8(uint8(a.Type))
+	e.U8(uint8(len(a.Objects)))
+	e.U8(a.Cause.Byte())
+	if fl.COT == 2 {
+		e.U8(a.OA)
+	}
+	e.U8(uint8(a.CA))
+	if fl.CA == 2 {
+		e.U8(uint8(a.CA >> 8))
+	}
+	for _, o := range a.Objects {
+		writeIOA(e, o.Addr(), fl.IOA)
+		if err := c.Encode(e, o); err != nil {
+			return nil, err
+		}
+	}
+	return e.Bytes(), nil
+}
+
+// decodeRegistered parses an extension type through its codec.
+func decodeRegistered(dst *ASDU, buf []Object, b []byte, fl FieldLengths, c Codec) (*ASDU, error) {
+	d := NewDecoder(b)
+	t := TypeID(d.U8())
+	vsq := d.U8()
+	cause := CauseFrom(d.U8())
+	var oa uint8
+	if fl.COT == 2 {
+		oa = d.U8()
+	}
+	ca := uint16(d.U8())
+	if fl.CA == 2 {
+		ca |= uint16(d.U8()) << 8
+	}
+	objects := buf[:0]
+	if cap(objects) < 1 {
+		objects = make([]Object, 0, 1)
+	}
+	for i := 0; i < int(vsq&0x7f); i++ {
+		addr := readIOA(d, fl.IOA)
+		o, err := c.Decode(d, addr, fl)
+		if err != nil {
+			return nil, err
+		}
+		objects = append(objects, o)
+	}
+	if err := d.Err(); err != nil {
+		return nil, &ProtocolError{Layer: "asdu", Fault: "short frame", Type: t, Detail: err.Error()}
+	}
+	dst.Type, dst.Cause, dst.OA, dst.CA, dst.SQ, dst.Objects = t, cause, oa, ca, vsq&0x80 != 0, objects
+	return dst, nil
 }
