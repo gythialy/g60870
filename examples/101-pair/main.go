@@ -14,6 +14,7 @@ import (
 
 	"github.com/gythialy/go60870/ft12"
 	"github.com/gythialy/go60870/iec"
+	"github.com/gythialy/go60870/profile"
 	"github.com/gythialy/go60870/station"
 	"github.com/gythialy/go60870/transport/serial"
 )
@@ -58,7 +59,7 @@ func run(parent context.Context, mode string) error {
 
 	o, err := station.NewOutstation(secondary, station.OutstationOptions{
 		CA:       1,
-		Fields:   iec.DL5101Fields(),
+		Fields:   profile.DL5101.Fields(),
 		LinkAddr: 1,
 	})
 	if err != nil {
@@ -79,7 +80,7 @@ func run(parent context.Context, mode string) error {
 
 	mas, err := station.NewMaster(primary, station.MasterOptions{
 		CA:       1,
-		Fields:   iec.DL5101Fields(),
+		Fields:   profile.DL5101.Fields(),
 		Protocol: station.Proto101,
 	})
 	if err != nil {

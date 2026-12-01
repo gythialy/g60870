@@ -13,6 +13,7 @@ import (
 
 	"github.com/gythialy/go60870/apci"
 	"github.com/gythialy/go60870/iec"
+	"github.com/gythialy/go60870/profile"
 	"github.com/gythialy/go60870/station"
 )
 
@@ -44,7 +45,7 @@ func run(parent context.Context) error {
 		return fmt.Errorf("dial: %w", err)
 	}
 
-	m, err := station.NewMaster(conn, station.MasterOptions{CA: 1, Protocol: station.Proto104})
+	m, err := station.NewMaster(conn, station.MasterOptions{CA: 1, Protocol: station.Proto104, Fields: profile.DL5104.Fields()})
 	if err != nil {
 		return fmt.Errorf("master: %w", err)
 	}
@@ -82,7 +83,7 @@ func run(parent context.Context) error {
 func serve(ctx context.Context, c *apci.Conn, ready chan<- struct{}) {
 	defer func() { _ = c.Close() }()
 
-	o, err := station.NewOutstation(c, station.OutstationOptions{CA: 1})
+	o, err := station.NewOutstation(c, station.OutstationOptions{CA: 1, Fields: profile.DL5104.Fields()})
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "outstation:", err)
 		return
