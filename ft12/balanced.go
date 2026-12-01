@@ -7,7 +7,7 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/gythialy/go60870/link"
+	"github.com/gythialy/g60870/link"
 )
 
 // Balanced is a balanced-mode FT1.2 station. Both ends may initiate, each

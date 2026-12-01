@@ -1,4 +1,10 @@
-# go60870
+# g60870
+
+[![CI](https://github.com/gythialy/g60870/actions/workflows/ci.yaml/badge.svg)](https://github.com/gythialy/g60870/actions/workflows/ci.yaml)
+[![Go Reference](https://pkg.go.dev/badge/github.com/gythialy/g60870.svg)](https://pkg.go.dev/github.com/gythialy/g60870)
+[![Go Version](https://img.shields.io/badge/go-1.26-blue.svg)](https://go.dev/)
+[![Coverage](https://img.shields.io/badge/coverage-90%25-brightgreen.svg)](#)
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 
 > **⚠️ Experimental — work in progress.**
 > There is no usable release yet. The API will change without notice, and nothing here
@@ -53,7 +59,7 @@ layer between both protocols.
 ## Install
 
 ```bash
-go get github.com/gythialy/go60870
+go get github.com/gythialy/g60870
 ```
 
 Not yet published as a usable module — the import path above is the intended one.
@@ -116,7 +122,7 @@ secondary := ft12.New(pair.B, ft12.Options{Baud: 9600, Mode: profile.Unbalanced}
 
 ```go
 rec, err := capture.New(capture.Options{
-    Path:     "/var/log/go60870",
+    Path:     "/var/log/g60870",
     MaxSize:  100 << 20,
     Rotate:   time.Hour,
     Capacity: 8192,
@@ -131,6 +137,22 @@ conn, err := apci.Dial(ctx, addr, apci.Options{Profile: profile.DL5104, Recorder
 
 Recording runs on its own goroutine behind a bounded ring: a slow disk drops records and
 increments a counter, it never slows the link.
+
+## Demo
+
+Run the full gate locally (build, vet, tests, race detector, coverage gate, lint,
+bench gate, fuzz):
+
+```bash
+make all && make test-race && make cover-gate && make lint && make bench-gate && FUZZTIME=10s make fuzz && make examples
+```
+
+A short capture/replay round-trip (no hardware needed) using the pseudo-terminal
+simulator:
+
+```bash
+go test ./ft12/... -run TestBus -v
+```
 
 ## Design
 

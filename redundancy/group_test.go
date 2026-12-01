@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/gythialy/go60870/link"
+	"github.com/gythialy/g60870/link"
 )
 
 // TestStartActivatesPreferredPlaneOnly proves F10.1: the group comes up on the

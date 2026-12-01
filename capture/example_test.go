@@ -7,8 +7,8 @@ import (
 	"io"
 	"os"
 
-	"github.com/gythialy/go60870/capture"
-	"github.com/gythialy/go60870/iec"
+	"github.com/gythialy/g60870/capture"
+	"github.com/gythialy/g60870/iec"
 )
 
 // ExampleRecorder records a frame to a rotated file, traces it and replays it

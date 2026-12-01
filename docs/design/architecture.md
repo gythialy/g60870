@@ -1,4 +1,4 @@
-# go60870 architecture
+# g60870 architecture
 
 > **Status:** experimental / work in progress. This document describes the architecture
 > as built: behaviour that has been measured is stated as measured, and the numbers
@@ -526,7 +526,7 @@ points for field tuning, not protocol requirements.
 
 The enforced order, the invariant list, the L1–L4 criteria and the phase/event table
 live in the package doc of `redundancy`, next to the code that implements them
-(`go doc github.com/gythialy/go60870/redundancy`), and the defaults are constants in
+(`go doc github.com/gythialy/g60870/redundancy`), and the defaults are constants in
 `redundancy/policy.go`; this section does not restate them. There is no wall-clock
 failover figure to publish either: the group takes an injectable clock and the tests
 drive it with a fake one, so what is measured and asserted is ordering — exactly one

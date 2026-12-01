@@ -152,6 +152,6 @@ redundancy, non-blocking frame capture, and a committed performance baseline.
   FT1.2 codec and the end-to-end throughput, latency and memory numbers have no
   committed baseline yet; the capture tap is benchmarked in the tree but not recorded in
   the baseline document.
-- **The module is not published.** `go get github.com/gythialy/go60870` names the
+- **The module is not published.** `go get github.com/gythialy/g60870` names the
   intended import path; `internal/buildinfo.Version` reports `dev` unless it is set at
   link time.

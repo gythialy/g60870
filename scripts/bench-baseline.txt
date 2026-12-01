@@ -5,7 +5,7 @@
 # on any machine. Re-record with: scripts/bench-gate.sh --write-baseline
 goos: darwin
 goarch: arm64
-pkg: github.com/gythialy/go60870/iec
+pkg: github.com/gythialy/g60870/iec
 cpu: Apple M5 Pro
 BenchmarkAppendTo/single         	     100	        17.08 ns/op	       0 B/op	       0 allocs/op
 BenchmarkAppendTo/single         	     100	        18.75 ns/op	       0 B/op	       0 allocs/op
@@ -152,10 +152,10 @@ BenchmarkDecode/127              	     100	      1535 ns/op	    5096 B/op	     1
 BenchmarkDecode/127              	     100	      1562 ns/op	    5096 B/op	     128 allocs/op
 BenchmarkDecode/127              	     100	      1595 ns/op	    5096 B/op	     128 allocs/op
 PASS
-ok  	github.com/gythialy/go60870/iec	0.191s
+ok  	github.com/gythialy/g60870/iec	0.191s
 goos: darwin
 goarch: arm64
-pkg: github.com/gythialy/go60870/apci
+pkg: github.com/gythialy/g60870/apci
 cpu: Apple M5 Pro
 BenchmarkParse/I     	     100	         5.420 ns/op	       0 B/op	       0 allocs/op
 BenchmarkParse/I     	     100	         6.250 ns/op	       0 B/op	       0 allocs/op
@@ -239,4 +239,4 @@ BenchmarkEncode/U    	     100	       140.4 ns/op	     256 B/op	       1 allocs/
 BenchmarkEncode/U    	     100	        95.42 ns/op	     256 B/op	       1 allocs/op
 BenchmarkEncode/U    	     100	       110.0 ns/op	     256 B/op	       1 allocs/op
 PASS
-ok  	github.com/gythialy/go60870/apci	0.176s
+ok  	github.com/gythialy/g60870/apci	0.176s

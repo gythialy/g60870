@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/gythialy/go60870/iec"
+	"github.com/gythialy/g60870/iec"
 )
 
 // newTestOutstation returns a station with a fake link, ready for Handle.

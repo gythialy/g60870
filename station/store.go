@@ -9,7 +9,7 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/gythialy/go60870/iec"
+	"github.com/gythialy/g60870/iec"
 )
 
 // Store errors.

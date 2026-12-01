@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/gythialy/go60870/iec"
+	"github.com/gythialy/g60870/iec"
 )
 
 func addScaled(t *testing.T, s *Store, ioa uint32, val int16, group int) {

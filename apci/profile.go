@@ -1,6 +1,6 @@
 package apci
 
-import "github.com/gythialy/go60870/profile"
+import "github.com/gythialy/g60870/profile"
 
 // OptionsFromProfile returns the session options of one profile: the k and w
 // windows and the t1, t2 and t3 timers. They are the only parameters this layer

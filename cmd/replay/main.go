@@ -16,7 +16,7 @@ import (
 	"io"
 	"os"
 
-	"github.com/gythialy/go60870/capture"
+	"github.com/gythialy/g60870/capture"
 )
 
 func main() { os.Exit(cli(os.Args[1:], os.Stdout, os.Stderr)) }

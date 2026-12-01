@@ -5,7 +5,7 @@ import (
 	"io"
 	"strconv"
 
-	"github.com/gythialy/go60870/iec"
+	"github.com/gythialy/g60870/iec"
 )
 
 // TraceOptions configures a Trace.

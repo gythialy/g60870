@@ -15,7 +15,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/gythialy/go60870/link"
+	"github.com/gythialy/g60870/link"
 )
 
 // loopbackOptions uses the system clock with generous timers: the loopback test

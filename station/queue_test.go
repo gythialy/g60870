@@ -3,8 +3,8 @@ package station
 import (
 	"testing"
 
-	"github.com/gythialy/go60870/iec"
-	"github.com/gythialy/go60870/link"
+	"github.com/gythialy/g60870/iec"
+	"github.com/gythialy/g60870/link"
 )
 
 func frame(p Priority, ioa uint32) Frame {

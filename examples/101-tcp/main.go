@@ -14,11 +14,11 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/gythialy/go60870/ft12"
-	"github.com/gythialy/go60870/iec"
-	"github.com/gythialy/go60870/profile"
-	"github.com/gythialy/go60870/station"
-	"github.com/gythialy/go60870/transport/tcp"
+	"github.com/gythialy/g60870/ft12"
+	"github.com/gythialy/g60870/iec"
+	"github.com/gythialy/g60870/profile"
+	"github.com/gythialy/g60870/station"
+	"github.com/gythialy/g60870/transport/tcp"
 )
 
 func main() {

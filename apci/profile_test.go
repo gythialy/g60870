@@ -4,7 +4,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/gythialy/go60870/profile"
+	"github.com/gythialy/g60870/profile"
 )
 
 // TestNormalizeMatchesProfile pins the session defaults to profile.IEC104 field

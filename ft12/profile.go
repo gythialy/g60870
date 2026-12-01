@@ -1,6 +1,6 @@
 package ft12
 
-import "github.com/gythialy/go60870/profile"
+import "github.com/gythialy/g60870/profile"
 
 // OptionsFromProfile returns the bus options of one 101 profile: the link
 // procedure, the exchange timeout (the profile's t1) and the retry budget.

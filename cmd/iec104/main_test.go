@@ -8,9 +8,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/gythialy/go60870/apci"
-	"github.com/gythialy/go60870/iec"
-	"github.com/gythialy/go60870/station"
+	"github.com/gythialy/g60870/apci"
+	"github.com/gythialy/g60870/iec"
+	"github.com/gythialy/g60870/station"
 )
 
 // TestCLIAgainstLoopbackOutstation runs the command against an in-process

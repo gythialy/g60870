@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/gythialy/go60870/link"
+	"github.com/gythialy/g60870/link"
 )
 
 // interrogationASDU is a well formed C_IC_NA_1 request with a known type id.

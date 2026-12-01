@@ -7,9 +7,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/gythialy/go60870/link"
-	"github.com/gythialy/go60870/profile"
-	"github.com/gythialy/go60870/transport/serial"
+	"github.com/gythialy/g60870/link"
+	"github.com/gythialy/g60870/profile"
+	"github.com/gythialy/g60870/transport/serial"
 )
 
 // primaryFixture wires a primary to a scripted peer over a simulated line.

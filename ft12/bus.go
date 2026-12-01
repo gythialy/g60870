@@ -6,9 +6,9 @@ import (
 	"sync"
 	"time"
 
-	"github.com/gythialy/go60870/capture"
-	"github.com/gythialy/go60870/link"
-	"github.com/gythialy/go60870/profile"
+	"github.com/gythialy/g60870/capture"
+	"github.com/gythialy/g60870/link"
+	"github.com/gythialy/g60870/profile"
 )
 
 // Parity is a serial line parity setting, kept here so callers can describe a

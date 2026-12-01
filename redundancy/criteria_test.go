@@ -5,7 +5,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/gythialy/go60870/link"
+	"github.com/gythialy/g60870/link"
 )
 
 // TestL1SendFailureSwitchesOnce proves criterion L1: a failing send on the

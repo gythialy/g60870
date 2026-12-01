@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/gythialy/go60870/iec"
+	"github.com/gythialy/g60870/iec"
 )
 
 // testBase is a fixed time so file assertions do not depend on the clock.

@@ -10,9 +10,9 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/gythialy/go60870/capture"
-	"github.com/gythialy/go60870/link"
-	"github.com/gythialy/go60870/profile"
+	"github.com/gythialy/g60870/capture"
+	"github.com/gythialy/g60870/link"
+	"github.com/gythialy/g60870/profile"
 )
 
 // Sizing of the internal channels. Protocol defaults are not repeated here: a

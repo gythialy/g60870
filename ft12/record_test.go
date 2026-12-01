@@ -7,8 +7,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/gythialy/go60870/capture"
-	"github.com/gythialy/go60870/transport/serial"
+	"github.com/gythialy/g60870/capture"
+	"github.com/gythialy/g60870/transport/serial"
 )
 
 // lineTap is a capture.Sink that keeps every record. The name avoids the test

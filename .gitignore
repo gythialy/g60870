@@ -1,5 +1,5 @@
 # Binaries
-/go60870
+/g60870
 /cmd/iec101ctl/iec101ctl
 /cmd/iec104ctl/iec104ctl
 /cmd/outstation/outstation
@@ -30,3 +30,4 @@ coverage.html
 *.test
 104-pair
 .debug.log
+.alma-snapshots

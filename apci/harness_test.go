@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/gythialy/go60870/link"
+	"github.com/gythialy/g60870/link"
 )
 
 // testOptions returns options with short, fake-clock-friendly timers.

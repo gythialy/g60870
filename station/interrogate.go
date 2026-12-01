@@ -4,7 +4,7 @@ import (
 	"errors"
 	"sync"
 
-	"github.com/gythialy/go60870/iec"
+	"github.com/gythialy/g60870/iec"
 )
 
 // Interrogation errors.

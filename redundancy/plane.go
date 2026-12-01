@@ -1,6 +1,6 @@
 package redundancy
 
-import "github.com/gythialy/go60870/link"
+import "github.com/gythialy/g60870/link"
 
 // Plane is one side of a redundant pair.
 type Plane struct {

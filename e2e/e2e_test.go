@@ -11,14 +11,14 @@ import (
 	"testing"
 	"time"
 
-	"github.com/gythialy/go60870/apci"
-	"github.com/gythialy/go60870/capture"
-	"github.com/gythialy/go60870/ft12"
-	"github.com/gythialy/go60870/iec"
-	"github.com/gythialy/go60870/link"
-	"github.com/gythialy/go60870/profile"
-	"github.com/gythialy/go60870/station"
-	"github.com/gythialy/go60870/transport/serial"
+	"github.com/gythialy/g60870/apci"
+	"github.com/gythialy/g60870/capture"
+	"github.com/gythialy/g60870/ft12"
+	"github.com/gythialy/g60870/iec"
+	"github.com/gythialy/g60870/link"
+	"github.com/gythialy/g60870/profile"
+	"github.com/gythialy/g60870/station"
+	"github.com/gythialy/g60870/transport/serial"
 )
 
 // syncBuffer is an io.Writer safe for the trace sink's goroutine.

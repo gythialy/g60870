@@ -5,8 +5,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/gythialy/go60870/iec"
-	"github.com/gythialy/go60870/link"
+	"github.com/gythialy/g60870/iec"
+	"github.com/gythialy/g60870/link"
 )
 
 // started returns an outstation wired to a fake link and already running.

@@ -6,8 +6,8 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/gythialy/go60870/capture"
-	"github.com/gythialy/go60870/link"
+	"github.com/gythialy/g60870/capture"
+	"github.com/gythialy/g60870/link"
 )
 
 // tap is a capture.Sink that keeps every record. The payload is copied because

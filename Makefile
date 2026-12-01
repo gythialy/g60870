@@ -41,11 +41,10 @@ bench-gate:
 	scripts/bench-gate.sh -b $(BENCH_BASELINE)
 
 fuzz:
-	@if $(GO) test -list '^Fuzz' ./... 2>/dev/null | grep -q '^Fuzz'; then \
-		$(GO) test -run='^$$' -fuzz=Fuzz -fuzztime=$${FUZZTIME:-30s} ./...; \
-	else \
-		echo "no fuzz targets yet"; \
-	fi
+	@for pkg in apci ft12 iec; do \
+		echo "=== $$pkg ==="; \
+		$(GO) test -run='^$$' -fuzz=Fuzz -fuzztime=$${FUZZTIME:-30s} ./$$pkg || exit 1; \
+	done
 
 examples:
 	@if [ -d examples ]; then $(GO) build $(EXAMPLES) $(COMMANDS); else echo "no examples yet"; fi

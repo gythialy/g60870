@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/gythialy/go60870/link"
+	"github.com/gythialy/g60870/link"
 )
 
 // testGuard bounds every wait. It never makes an assertion pass; it only turns a

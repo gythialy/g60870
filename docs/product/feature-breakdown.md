@@ -1,4 +1,4 @@
-# go60870 feature breakdown
+# g60870 feature breakdown
 
 > **Status: experimental / work in progress.**
 > Nothing in this repository is production-ready. Feature IDs below are the
@@ -299,8 +299,8 @@ is only engaged if a TUI is commissioned later.
 ### 4.1 Topology
 
 ```text
-repo: gythialy/go60870
-module: github.com/gythialy/go60870
+repo: gythialy/g60870
+module: github.com/gythialy/g60870
 go: 1.26
 license: MIT
 deliverable: library (importable packages) + runnable examples; CLI is optional tooling

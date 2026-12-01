@@ -6,8 +6,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/gythialy/go60870/link"
-	"github.com/gythialy/go60870/transport/serial"
+	"github.com/gythialy/g60870/link"
+	"github.com/gythialy/g60870/transport/serial"
 )
 
 // secondaryFixture wires a secondary to a scripted peer (a stand-in primary).

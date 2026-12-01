@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/gythialy/go60870/transport/tcp"
+	"github.com/gythialy/g60870/transport/tcp"
 )
 
 // TestSimCarriesOctetsBothWays checks that the pair delivers octets intact in

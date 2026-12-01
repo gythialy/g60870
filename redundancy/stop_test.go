@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/gythialy/go60870/link"
+	"github.com/gythialy/g60870/link"
 )
 
 // stopCountingConn is a fake plane link that counts the Policy.Stop calls made

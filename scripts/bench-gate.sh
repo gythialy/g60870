@@ -98,7 +98,7 @@
 #
 # which downloads golang.org/x/perf once into the module cache and builds the
 # single small command. The binary lands in BENCHSTAT_BIN_DIR (default
-# ~/.cache/go60870/bin) and is reused by later runs, so CI pays the build once
+# ~/.cache/g60870/bin) and is reused by later runs, so CI pays the build once
 # per cache generation.
 #
 # Usage: scripts/bench-gate.sh [-b FILE] [-t PCT] [--time | --no-time]
@@ -218,7 +218,7 @@ machine="goos=$(go env GOOS) goarch=$(go env GOARCH) cpus=$cpus cpu=$(cpu_model)
 # --- benchstat --------------------------------------------------------------
 
 install_benchstat() {
-	bin_dir=${BENCHSTAT_BIN_DIR:-${HOME:-/tmp}/.cache/go60870/bin}
+	bin_dir=${BENCHSTAT_BIN_DIR:-${HOME:-/tmp}/.cache/g60870/bin}
 	target=$bin_dir/benchstat
 	if [ -x "$target" ]; then
 		printf '%s\n' "$target"

@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/gythialy/go60870/link"
+	"github.com/gythialy/g60870/link"
 )
 
 // Documented defaults (architecture §10). They are starting points for field

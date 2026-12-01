@@ -4,7 +4,7 @@ import (
 	"context"
 	"sync"
 
-	"github.com/gythialy/go60870/link"
+	"github.com/gythialy/g60870/link"
 )
 
 // gate is the outbound gate. It admits one dispatch at a time, so the group can

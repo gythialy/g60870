@@ -16,11 +16,11 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/gythialy/go60870/apci"
-	"github.com/gythialy/go60870/iec"
-	"github.com/gythialy/go60870/link"
-	"github.com/gythialy/go60870/redundancy"
-	"github.com/gythialy/go60870/station"
+	"github.com/gythialy/g60870/apci"
+	"github.com/gythialy/g60870/iec"
+	"github.com/gythialy/g60870/link"
+	"github.com/gythialy/g60870/redundancy"
+	"github.com/gythialy/g60870/station"
 )
 
 const (
