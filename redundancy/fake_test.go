@@ -371,7 +371,7 @@ func planeName(l link.Conn) string {
 // start brings the group up and fails the test on error.
 func (h *harness) start(t *testing.T) {
 	t.Helper()
-	if err := h.g.Start(context.Background()); err != nil {
+	if err := h.g.Start(t.Context()); err != nil {
 		t.Fatalf("Start: %v", err)
 	}
 }
@@ -476,7 +476,7 @@ func (h *harness) waitSwitch(t *testing.T, n int) {
 // send is Send with a failing test on error.
 func (h *harness) send(t *testing.T, frame string) {
 	t.Helper()
-	if err := h.g.Send(context.Background(), []byte(frame), link.SendOptions{}); err != nil {
+	if err := h.g.Send(t.Context(), []byte(frame), link.SendOptions{}); err != nil {
 		t.Fatalf("Send(%q): %v", frame, err)
 	}
 }

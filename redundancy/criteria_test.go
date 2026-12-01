@@ -1,7 +1,6 @@
 package redundancy
 
 import (
-	"context"
 	"errors"
 	"testing"
 	"time"
@@ -22,7 +21,7 @@ func TestL1SendFailureSwitchesOnce(t *testing.T) {
 	blackHole := errors.New("t1 expired")
 	h.a.setSendErr(blackHole)
 	for i := range DefaultFailures {
-		err := h.g.Send(context.Background(), []byte{byte(i)}, link.SendOptions{})
+		err := h.g.Send(t.Context(), []byte{byte(i)}, link.SendOptions{})
 		if !errors.Is(err, blackHole) {
 			t.Fatalf("send %d = %v, want %v", i, err, blackHole)
 		}
@@ -156,7 +155,7 @@ func TestL4ForcedSwitch(t *testing.T) {
 	h := newHarness(t, nil)
 	h.start(t)
 
-	if err := h.g.Force(context.Background()); err != nil {
+	if err := h.g.Force(t.Context()); err != nil {
 		t.Fatalf("Force: %v", err)
 	}
 
@@ -191,7 +190,7 @@ func TestForcedSwitchWithoutUsableStandbyKeepsRunning(t *testing.T) {
 	h.b.setStartErr(errors.New("no route to B"))
 	h.start(t)
 
-	err := h.g.Force(context.Background())
+	err := h.g.Force(t.Context())
 	if !errors.Is(err, ErrPlaneDown) {
 		t.Fatalf("Force = %v, want %v", err, ErrPlaneDown)
 	}
