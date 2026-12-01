@@ -117,3 +117,24 @@ rec, err := capture.NewRecorder(capture.Options{
 fields, err := trace.Frame(pdu, trace.Proto104, profile.DL5104.Fields())
 // 每项带 Layer、Name、Offset、Length、Raw、Value。
 ```
+
+## 从站文件后端
+
+```go
+type files struct{ /* List, Read, Write */ }
+
+o, err := sdk.NewOutstation(conn, sdk.OutstationOptions{
+    Profile: profile.DL5104,
+    CA:      1,
+    Files:   files{},
+})
+```
+
+从站响应 `C_CI_NA_1`、`P_ME_*`、`P_AC_NA_1` 和文件传输 120–127。`Files` 为 nil 时
+文件请求回 COT 47。
+
+## 说明
+
+- 电度总召接受 QCC 的 freeze/reset 位，但本版本没有电度冻结存储，不影响应答。
+- 参数按从站保存在内存中，没有持久化层。
+- 文件传输按段流式收发；从站带校验和时 `DownloadFile` 会校验。

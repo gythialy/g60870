@@ -1,7 +1,11 @@
 package trace
 
 import (
+	"bufio"
 	"bytes"
+	"encoding/hex"
+	"os"
+	"strings"
 	"testing"
 
 	"github.com/gythialy/g60870/apci"
@@ -84,4 +88,35 @@ func TestTraceTruncated(t *testing.T) {
 		t.Fatal("expected an error")
 	}
 	_ = bytes.MinRead
+}
+
+func TestTraceAllStandardFrames(t *testing.T) {
+	f, err := os.Open("../e2e/testdata/frames.txt")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = f.Close() }()
+	sc := bufio.NewScanner(f)
+	for sc.Scan() {
+		line := strings.TrimSpace(sc.Text())
+		if line == "" || strings.HasPrefix(line, "#") {
+			continue
+		}
+		asdu, err := hex.DecodeString(strings.ReplaceAll(line, " ", ""))
+		if err != nil {
+			t.Fatalf("%q: %v", line, err)
+		}
+		pdu, err := apci.IFrame(1, 2, asdu).Encode()
+		if err != nil {
+			t.Fatalf("%q: %v", line, err)
+		}
+		fields, err := Frame(pdu, Proto104, iec.IEC104Fields())
+		if err != nil {
+			t.Fatalf("%q: %v", line, err)
+		}
+		assertCoverage(t, fields, len(pdu))
+	}
+	if err := sc.Err(); err != nil {
+		t.Fatal(err)
+	}
 }
