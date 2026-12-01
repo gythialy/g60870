@@ -298,3 +298,67 @@ func (*Parameter) object()            {}
 func (*ParameterActivation) object()  {}
 func (*File) object()                 {}
 func (*Raw) object()                  {}
+
+// WithTimeTag returns a shallow copy of o with t attached. Objects whose type
+// cannot carry a tag are returned unchanged.
+func WithTimeTag(o Object, t CP56Time2a) Object {
+	switch v := o.(type) {
+	case *SinglePoint:
+		c := *v
+		c.T = &t
+		return &c
+	case *DoublePoint:
+		c := *v
+		c.T = &t
+		return &c
+	case *StepPosition:
+		c := *v
+		c.T = &t
+		return &c
+	case *Bitstring32:
+		c := *v
+		c.T = &t
+		return &c
+	case *Normalized:
+		c := *v
+		c.T = &t
+		return &c
+	case *Scaled:
+		c := *v
+		c.T = &t
+		return &c
+	case *Float:
+		c := *v
+		c.T = &t
+		return &c
+	case *Counter:
+		c := *v
+		c.T = &t
+		return &c
+	case *ProtectionEvent:
+		c := *v
+		c.T = &t
+		return &c
+	case *SingleCommand:
+		c := *v
+		c.T = &t
+		return &c
+	case *DoubleCommand:
+		c := *v
+		c.T = &t
+		return &c
+	case *RegulatingStep:
+		c := *v
+		c.T = &t
+		return &c
+	case *Setpoint:
+		c := *v
+		c.T = &t
+		return &c
+	case *BitstringCommand:
+		c := *v
+		c.T = &t
+		return &c
+	}
+	return o
+}

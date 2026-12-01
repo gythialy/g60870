@@ -5,7 +5,9 @@ import "time"
 // CP16Time2a is a two-octet elapsed time in milliseconds.
 type CP16Time2a struct{ Ms uint16 }
 
-// CP24Time2a is CP16Time2a plus a minute.
+// CP24Time2a is CP16Time2a plus a minute. Objects that carry a CP24 tag store
+// it in their CP56 field with only the minute and millisecond meaningful: the
+// year, month and day are placeholders and are never written to the wire.
 type CP24Time2a struct {
 	Ms      uint16
 	Minute  uint8

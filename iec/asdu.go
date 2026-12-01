@@ -37,7 +37,7 @@ func (a *ASDU) AppendTo(dst []byte, fl FieldLengths) ([]byte, error) {
 	}
 	if requiresTag(a.Type) {
 		for _, o := range a.Objects {
-			if tagOf(o) == nil {
+			if TagOf(o) == nil {
 				return nil, fmt.Errorf("%w: type %s requires a time tag", ErrBadLength, a.Type)
 			}
 		}
@@ -689,7 +689,8 @@ func requiresTag(t TypeID) bool {
 	return false
 }
 
-func tagOf(o Object) *CP56Time2a {
+// TagOf returns an object's time tag, or nil when the type carries none.
+func TagOf(o Object) *CP56Time2a {
 	switch v := o.(type) {
 	case *SinglePoint:
 		return v.T
