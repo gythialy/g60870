@@ -24,3 +24,9 @@ coverage.html
 # Local scratch
 /tmp/
 /.alma-snapshots/
+
+# test and build artefacts
+.coverage-*
+*.test
+104-pair
+.debug.log
