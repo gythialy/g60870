@@ -73,3 +73,47 @@ if err := sdk.RegisterExtension(201, iec.Codec{
 
 `Object` requires `Addr() uint32` and the exported `IECObject()` marker.
 See [extension frames](design/extension-frames.md) for the full contract.
+
+## Client operations
+
+```go
+// One information object.
+a, err := m.Read(ctx, 6001)
+
+// Counter interrogation; QCC is sent unchanged.
+answers, err := m.CounterInterrogate(ctx, 5)
+
+// Parameters 110-113.
+err = m.SetParameter(ctx, 24575, iec.ParameterValue{Kind: iec.KindFloat, F: 12.5})
+p, err := m.ReadParameter(ctx, 24575)
+err = m.ActivateParameter(ctx, 24575, 2)
+
+// File transfer 120-127.
+dir, err := m.FileDirectory(ctx, 0)
+data, err := m.DownloadFile(ctx, 0)
+err = m.UploadFile(ctx, 0, "upload", data)
+```
+
+## Information object view
+
+```go
+for _, o := range outstation.Snapshot() {
+    log.Printf("ca=%d ioa=%d type=%s quality=%s cot=%d", o.CA, o.IOA, o.Type, o.Quality, o.COT)
+}
+if err := outstation.WriteCSV(w); err != nil { return err }
+```
+
+## Capture filter
+
+```go
+rec, err := capture.NewRecorder(capture.Options{
+    Filter: &capture.Filter{CA: 1, Types: []iec.TypeID{iec.MSPNA1}, Fields: profile.DL5104.Fields()},
+}, sink)
+```
+
+## Field trace
+
+```go
+fields, err := trace.Frame(pdu, trace.Proto104, profile.DL5104.Fields())
+// Each field carries Layer, Name, Offset, Length, Raw and Value.
+```

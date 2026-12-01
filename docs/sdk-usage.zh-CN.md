@@ -73,3 +73,47 @@ if err := sdk.RegisterExtension(201, iec.Codec{
 
 `Object` 需要实现 `Addr() uint32` 和导出的 `IECObject()` 标记方法。
 完整契约见[扩展报文帧](design/extension-frames.md)。
+
+## 客户端操作
+
+```go
+// 读单个信息对象。
+a, err := m.Read(ctx, 6001)
+
+// 电度总召；QCC 原样发送。
+answers, err := m.CounterInterrogate(ctx, 5)
+
+// 参数 110–113。
+err = m.SetParameter(ctx, 24575, iec.ParameterValue{Kind: iec.KindFloat, F: 12.5})
+p, err := m.ReadParameter(ctx, 24575)
+err = m.ActivateParameter(ctx, 24575, 2)
+
+// 文件传输 120–127。
+dir, err := m.FileDirectory(ctx, 0)
+data, err := m.DownloadFile(ctx, 0)
+err = m.UploadFile(ctx, 0, "upload", data)
+```
+
+## 信息对象视图
+
+```go
+for _, o := range outstation.Snapshot() {
+    log.Printf("ca=%d ioa=%d type=%s quality=%s cot=%d", o.CA, o.IOA, o.Type, o.Quality, o.COT)
+}
+if err := outstation.WriteCSV(w); err != nil { return err }
+```
+
+## 抓包过滤
+
+```go
+rec, err := capture.NewRecorder(capture.Options{
+    Filter: &capture.Filter{CA: 1, Types: []iec.TypeID{iec.MSPNA1}, Fields: profile.DL5104.Fields()},
+}, sink)
+```
+
+## 字段级 trace
+
+```go
+fields, err := trace.Frame(pdu, trace.Proto104, profile.DL5104.Fields())
+// 每项带 Layer、Name、Offset、Length、Raw、Value。
+```

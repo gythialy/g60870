@@ -30,6 +30,23 @@ var (
 	ErrInitTimeout = errors.New("station: initialisation timeout")
 	// ErrRefused reports a negative activation confirmation.
 	ErrRefused = errors.New("station: request refused")
+	// ErrNotStarted reports a send before Start established the link.
+	ErrNotStarted = errors.New("station: master not started")
+	// ErrNilASDU reports Send or Exchange called without an ASDU.
+	ErrNilASDU = errors.New("station: nil ASDU")
+	// ErrFieldMismatch reports an ASDU the master cannot encode with its
+	// configured field lengths.
+	ErrFieldMismatch = errors.New("station: ASDU field lengths do not match master")
+	// ErrNoAnswer reports an exchange that completed without an answer.
+	ErrNoAnswer = errors.New("station: exchange completed without an answer")
+	// ErrReadTerminated reports ACT_TERM in answer to a read request.
+	ErrReadTerminated = errors.New("station: read terminated without data")
+	// ErrUnknownObject reports COT 47: the peer does not know the address.
+	ErrUnknownObject = errors.New("station: unknown information object address")
+	// ErrBadQCC reports a counter interrogation qualifier with reserved bits set.
+	ErrBadQCC = errors.New("station: qualifier of counter interrogation out of range")
+	// ErrNotParameter reports an answer that is not a P_ME_* object.
+	ErrNotParameter = errors.New("station: answer is not a parameter")
 )
 
 // InitError names the initialisation step that failed.
@@ -114,11 +131,16 @@ type Master struct {
 
 // waiter is one outstanding request waiting for a matching answer.
 type waiter struct {
-	typ   iec.TypeID
-	ioa   uint32
-	match func(*iec.ASDU) (bool, error)
-	once  sync.Once
-	ch    chan error
+	typ     iec.TypeID
+	ioa     uint32
+	any     bool
+	collect bool
+	filter  func(*iec.ASDU) bool
+	match   func(*iec.ASDU) (bool, error)
+	once    sync.Once
+	ch      chan error
+	got     *iec.ASDU
+	all     []*iec.ASDU
 }
 
 // NewMaster returns a coordinator for l.
@@ -182,6 +204,215 @@ func (m *Master) Start(ctx context.Context) error {
 		}
 		if err != nil {
 			return &InitError{Step: string(step), Err: err}
+		}
+	}
+	return nil
+}
+
+// Send transmits one ASDU as class 1 data without waiting for an answer. It is
+// the fire-and-forget path for user-defined types, manual frames and reverse
+// monitoring data.
+func (m *Master) Send(ctx context.Context, a *iec.ASDU) error {
+	if err := m.ready(a); err != nil {
+		return err
+	}
+	return m.request(ctx, a)
+}
+
+// Exchange transmits one ASDU and waits for the first inbound ASDU for which
+// match reports true. The returned ASDU is the matched answer, not a copy of
+// the request. A nil match is rejected: an exchange with no predicate would
+// accept any inbound frame.
+func (m *Master) Exchange(ctx context.Context, a *iec.ASDU, match func(*iec.ASDU) bool) (*iec.ASDU, error) {
+	if err := m.ready(a); err != nil {
+		return nil, err
+	}
+	if match == nil {
+		return nil, fmt.Errorf("%w: nil match function", ErrBadCommand)
+	}
+	w := m.expectAny(func(x *iec.ASDU) (bool, error) {
+		return match(x), nil
+	})
+	defer m.forget(w)
+	if err := m.request(ctx, a); err != nil {
+		return nil, err
+	}
+	if err := w.wait(ctx, m.opts.timeout()); err != nil {
+		return nil, err
+	}
+	if w.got == nil {
+		return nil, ErrNoAnswer
+	}
+	return w.got, nil
+}
+
+// Read sends C_RD_NA_1 for one information object and returns the answer that
+// carries it. ACT_TERM and COT 47 are reported as named errors.
+func (m *Master) Read(ctx context.Context, ioa uint32) (*iec.ASDU, error) {
+	req := &iec.ASDU{
+		Type:    iec.CRDNA1,
+		Cause:   iec.Cause{Reason: iec.COTRequest},
+		CA:      m.opts.CA,
+		Objects: []iec.Object{&iec.Read{IOA: ioa}},
+	}
+	got, err := m.Exchange(ctx, req, func(a *iec.ASDU) bool {
+		switch a.Cause.Reason {
+		case iec.COTActivationTerminated, iec.COTUnknownObjectAddress:
+			return true
+		}
+		for _, o := range a.Objects {
+			if o.Addr() == ioa {
+				return true
+			}
+		}
+		return false
+	})
+	if err != nil {
+		return nil, err
+	}
+	switch got.Cause.Reason {
+	case iec.COTActivationTerminated:
+		return nil, ErrReadTerminated
+	case iec.COTUnknownObjectAddress:
+		return nil, fmt.Errorf("%w: IOA %d", ErrUnknownObject, ioa)
+	}
+	return got, nil
+}
+
+// CounterInterrogate sends C_CI_NA_1 and collects the counter answers until
+// ACT_TERM. The QCC is sent unchanged. The returned ASDUs are in arrival order,
+// including the activation confirmation and the termination frame.
+func (m *Master) CounterInterrogate(ctx context.Context, qcc uint8) ([]*iec.ASDU, error) {
+	if qcc&0xC0 != 0 {
+		return nil, fmt.Errorf("%w: %#02x", ErrBadQCC, qcc)
+	}
+	req := &iec.ASDU{
+		Type:    iec.CCINA1,
+		Cause:   iec.Cause{Reason: iec.COTActivation},
+		CA:      m.opts.CA,
+		Objects: []iec.Object{&iec.CounterInterrogation{IOA: 0, QCC: qcc}},
+	}
+	if err := m.ready(req); err != nil {
+		return nil, err
+	}
+	w := m.expectAll(isCounterAnswer, func(a *iec.ASDU) (bool, error) {
+		if !isCounterAnswer(a) {
+			return false, nil
+		}
+		switch a.Cause.Reason {
+		case iec.COTActivationTerminated:
+			return true, nil
+		case iec.COTActivationConfirm:
+			if a.Cause.PN {
+				return true, fmt.Errorf("%w: cause %s", ErrRefused, a.Cause)
+			}
+		}
+		return false, nil
+	})
+	defer m.forget(w)
+	if err := m.request(ctx, req); err != nil {
+		return nil, err
+	}
+	if err := w.wait(ctx, m.opts.timeout()); err != nil {
+		return nil, err
+	}
+	if len(w.all) == 0 {
+		return nil, ErrNoAnswer
+	}
+	return w.all, nil
+}
+
+// isCounterAnswer reports whether a belongs to a counter interrogation: the
+// C_CI confirmation/termination or one of the M_IT_* data types.
+func isCounterAnswer(a *iec.ASDU) bool {
+	switch a.Type {
+	case iec.CCINA1, iec.MITNA1, iec.MITTA1, iec.MITTBB1:
+		return true
+	}
+	return false
+}
+
+// SetParameter writes one parameter set-point (P_ME_NA_1, P_ME_NB_1 or
+// P_ME_NC_1) and waits for its activation confirmation.
+func (m *Master) SetParameter(ctx context.Context, ioa uint32, v iec.ParameterValue) error {
+	typ, err := v.Type()
+	if err != nil {
+		return err
+	}
+	obj, err := v.Object(ioa)
+	if err != nil {
+		return err
+	}
+	req := &iec.ASDU{Type: typ, Cause: iec.Cause{Reason: iec.COTActivation}, CA: m.opts.CA, Objects: []iec.Object{obj}}
+	return m.activation(ctx, req)
+}
+
+// activation sends req and reports a negative activation confirmation as
+// ErrRefused.
+func (m *Master) activation(ctx context.Context, req *iec.ASDU) error {
+	got, err := m.Exchange(ctx, req, func(a *iec.ASDU) bool {
+		return a.Cause.Reason == iec.COTActivationConfirm
+	})
+	if err != nil {
+		return err
+	}
+	if got.Cause.PN {
+		return fmt.Errorf("%w: cause %s", ErrRefused, got.Cause)
+	}
+	return nil
+}
+
+// ReadParameter reads one parameter object through C_RD_NA_1. A non-parameter
+// answer is rejected by name.
+func (m *Master) ReadParameter(ctx context.Context, ioa uint32) (*iec.ASDU, error) {
+	got, err := m.Read(ctx, ioa)
+	if err != nil {
+		return nil, err
+	}
+	if got.Type.Category() != iec.CatParameter {
+		return nil, fmt.Errorf("%w: %s", ErrNotParameter, got.Type)
+	}
+	return got, nil
+}
+
+// ActivateParameter sends P_AC_NA_1 to persist or activate a parameter set.
+func (m *Master) ActivateParameter(ctx context.Context, ioa uint32, qpa uint8) error {
+	req := &iec.ASDU{Type: iec.PACNA1, Cause: iec.Cause{Reason: iec.COTActivation}, CA: m.opts.CA,
+		Objects: []iec.Object{&iec.ParameterActivation{IOA: ioa, QPA: qpa}}}
+	return m.activation(ctx, req)
+}
+
+// ready validates a caller-supplied ASDU and the master state before a send.
+func (m *Master) ready(a *iec.ASDU) error {
+	if a == nil {
+		return ErrNilASDU
+	}
+	m.mu.Lock()
+	started := m.started
+	m.mu.Unlock()
+	if !started {
+		return ErrNotStarted
+	}
+	if err := fieldsFit(a, m.opts.Fields); err != nil {
+		return err
+	}
+	if _, err := a.Encode(m.opts.Fields); err != nil {
+		return fmt.Errorf("%w: %v", ErrFieldMismatch, err)
+	}
+	return nil
+}
+
+// fieldsFit rejects an ASDU whose common address or object address does not fit
+// the configured header widths. The encoder narrows silently by design, so this
+// check is the master's guard against a frame the peer would misread.
+func fieldsFit(a *iec.ASDU, fl iec.FieldLengths) error {
+	if fl.CA < 2 && a.CA > 0xFF {
+		return fmt.Errorf("%w: CA %d does not fit %d octet(s)", ErrFieldMismatch, a.CA, fl.CA)
+	}
+	maxIOA := uint32(1)<<(8*fl.IOA) - 1
+	for _, o := range a.Objects {
+		if o.Addr() > maxIOA {
+			return fmt.Errorf("%w: IOA %d does not fit %d octet(s)", ErrFieldMismatch, o.Addr(), fl.IOA)
 		}
 	}
 	return nil
@@ -339,6 +570,26 @@ func (m *Master) expect(typ iec.TypeID, ioa uint32, match func(*iec.ASDU) (bool,
 	return w
 }
 
+// expectAny registers a waiter that is offered every inbound ASDU. The match
+// function decides completion; the type and IOA filters are skipped.
+func (m *Master) expectAny(match func(*iec.ASDU) (bool, error)) *waiter {
+	w := &waiter{any: true, match: match, ch: make(chan error, 1)}
+	m.mu.Lock()
+	m.waiters = append(m.waiters, w)
+	m.mu.Unlock()
+	return w
+}
+
+// expectAll registers a waiter that collects every matching ASDU until the
+// match function reports completion.
+func (m *Master) expectAll(filter func(*iec.ASDU) bool, match func(*iec.ASDU) (bool, error)) *waiter {
+	w := &waiter{any: true, collect: true, filter: filter, match: match, ch: make(chan error, 1)}
+	m.mu.Lock()
+	m.waiters = append(m.waiters, w)
+	m.mu.Unlock()
+	return w
+}
+
 // forget unregisters a waiter that is no longer interesting.
 func (m *Master) forget(w *waiter) {
 	m.mu.Lock()
@@ -363,8 +614,12 @@ func (m *Master) deliver(a *iec.ASDU) {
 	out := m.waiters[:0]
 	for _, w := range m.waiters {
 		if w.matches(a) {
+			if w.collect {
+				w.all = append(w.all, a)
+			}
 			done, err := w.match(a)
 			if done {
+				w.got = a
 				hits = append(hits, hit{w: w, err: err})
 				continue
 			}
@@ -391,6 +646,12 @@ func (m *Master) failAll(err error) {
 
 // matches reports whether the ASDU belongs to this waiter.
 func (w *waiter) matches(a *iec.ASDU) bool {
+	if w.filter != nil && !w.filter(a) {
+		return false
+	}
+	if w.any {
+		return true
+	}
 	if a.Type != w.typ {
 		return false
 	}

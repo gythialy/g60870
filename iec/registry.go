@@ -21,7 +21,7 @@ var (
 // Standard types cannot be overridden: a library that lets a caller redefine
 // M_SP_NA_1 produces undiagnosable interoperability failures.
 func Register(t TypeID, c Codec) error {
-	if t < 128 {
+	if _, standard := typeNames[t]; standard {
 		return fmt.Errorf("%w: %s is a standard type", ErrReservedType, t)
 	}
 	if c.Decode == nil || c.Encode == nil {
@@ -105,4 +105,41 @@ func decodeRegistered(dst *ASDU, buf []Object, b []byte, fl FieldLengths, c Code
 	}
 	dst.Type, dst.Cause, dst.OA, dst.CA, dst.SQ, dst.Objects = t, cause, oa, ca, vsq&0x80 != 0, objects
 	return dst, nil
+}
+
+// appendRaw encodes a type without a codec from Raw or RawObject elements.
+// It is the encode half of the opaque fallback in Decode.
+func (a *ASDU) appendRaw(dst []byte, fl FieldLengths) ([]byte, error) {
+	e := NewEncoder(dst)
+	e.U8(uint8(a.Type))
+	n := len(a.Objects)
+	if a.SQ {
+		e.U8(uint8(n) | 0x80)
+	} else {
+		e.U8(uint8(n))
+	}
+	e.U8(a.Cause.Byte())
+	if fl.COT == 2 {
+		e.U8(a.OA)
+	}
+	e.U8(uint8(a.CA))
+	if fl.CA == 2 {
+		e.U8(uint8(a.CA >> 8))
+	}
+	for _, o := range a.Objects {
+		var data []byte
+		switch x := o.(type) {
+		case *Raw:
+			data = x.Data
+		case *RawObject:
+			data = x.Data
+		case *File:
+			data = x.Data
+		default:
+			return nil, fmt.Errorf("%w: raw type %s cannot carry %T", ErrUnknownType, a.Type, o)
+		}
+		writeIOA(e, o.Addr(), fl.IOA)
+		e.Append(data)
+	}
+	return e.Bytes(), nil
 }

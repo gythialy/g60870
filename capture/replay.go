@@ -17,6 +17,8 @@ type PlayerOptions struct {
 	Path string
 	// Buffer is the Stream channel capacity; zero means 64.
 	Buffer int
+	// Filter skips records that do not match. Nil replays everything.
+	Filter *Filter
 }
 
 // Player replays records in sequence order from a file or a directory of rotated
@@ -94,6 +96,9 @@ func (p *Player) Next() (Entry, error) {
 			return Entry{}, fmt.Errorf("%w: %s: sequence %d after %d", ErrOutOfOrder, p.cur.Path(), e.Seq, p.last)
 		}
 		p.last = e.Seq
+		if !p.opts.Filter.Match(e.PDU) {
+			continue
+		}
 		return e, nil
 	}
 }

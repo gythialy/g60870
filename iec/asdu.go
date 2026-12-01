@@ -45,10 +45,11 @@ func (a *ASDU) AppendTo(dst []byte, fl FieldLengths) ([]byte, error) {
 		}
 	}
 
-	if a.Type >= 128 {
-		if c, ok := lookup(a.Type); ok {
-			return a.appendRegistered(dst, fl, c)
-		}
+	if c, ok := lookup(a.Type); ok {
+		return a.appendRegistered(dst, fl, c)
+	}
+	if !a.Type.assigned() {
+		return a.appendRaw(dst, fl)
 	}
 
 	e := &Encoder{b: dst[:0]}
@@ -112,7 +113,7 @@ func DecodeArena(dst *ASDU, buf []Object, ar *Arena, b []byte, fl FieldLengths) 
 	if err := fl.Validate(); err != nil {
 		return nil, err
 	}
-	if len(b) > 0 && TypeID(b[0]) >= 128 {
+	if len(b) > 0 {
 		if c, ok := lookup(TypeID(b[0])); ok {
 			return decodeRegistered(dst, buf, b, fl, c)
 		}
@@ -147,8 +148,8 @@ func DecodeArena(dst *ASDU, buf []Object, ar *Arena, b []byte, fl FieldLengths) 
 		objects = make([]Object, 0, n)
 	}
 	switch {
-	case t >= 128:
-		// Private type without a codec: IOA followed by an opaque payload.
+	case !t.assigned():
+		// Type without a codec: IOA followed by an opaque payload.
 		addr := readIOA(d, fl.IOA)
 		rest := make([]byte, d.Remaining())
 		copy(rest, d.Bytes(d.Remaining()))

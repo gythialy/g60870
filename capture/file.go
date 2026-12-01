@@ -417,6 +417,9 @@ func listRecords(dir, prefix string) ([]string, error) {
 
 // FileReader reads records from one record file.
 type FileReader struct {
+	// Filter skips records that do not match. Nil reads everything.
+	Filter *Filter
+
 	path string
 	file *os.File
 	br   *bufio.Reader
@@ -450,6 +453,18 @@ func (r *FileReader) Path() string { return r.path }
 // Next returns the next record, or io.EOF at the end of the file. The PDU of the
 // returned entry belongs to the caller.
 func (r *FileReader) Next() (Entry, error) {
+	for {
+		e, err := r.next()
+		if err != nil {
+			return Entry{}, err
+		}
+		if r.Filter.Match(e.PDU) {
+			return e, nil
+		}
+	}
+}
+
+func (r *FileReader) next() (Entry, error) {
 	var head [recordHeadLen]byte
 	if err := r.readFull(head[:]); err != nil {
 		return Entry{}, err
