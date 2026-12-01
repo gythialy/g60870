@@ -39,8 +39,11 @@ var (
 	ErrFrameTooLong = errors.New("ft12: frame exceeds the maximum length")
 	// ErrEmptyVariableFrame reports a variable frame without user data.
 	ErrEmptyVariableFrame = errors.New("ft12: variable frame without ASDU")
-	// ErrAddrOutOfRange reports a link address above 255.
+	// ErrAddrOutOfRange reports a link address that does not fit the configured
+	// address width.
 	ErrAddrOutOfRange = errors.New("ft12: link address out of range")
+	// ErrAddrWidth reports a link address width other than one or two octets.
+	ErrAddrWidth = errors.New("ft12: link address must be one or two octets")
 	// ErrBalancedNeedsPeer reports a bus-level Addr call in balanced mode,
 	// where every station also needs the address of its peer.
 	ErrBalancedNeedsPeer = errors.New("ft12: balanced mode needs an explicit peer address")
@@ -243,19 +246,66 @@ func (c Ctrl) String() string {
 }
 
 // Frame is one FT1.2 frame. ASDU holds the user data of a variable frame and
-// is empty for the other formats.
+// is empty for the other formats. AddrLen is the link address width in octets;
+// zero means one, which is the width this layer used before two-octet addresses
+// were expressible.
 type Frame struct {
-	Kind Kind
-	Ctrl Ctrl
-	Addr byte
-	ASDU []byte
+	Kind    Kind
+	Ctrl    Ctrl
+	Addr    uint16
+	AddrLen int
+	ASDU    []byte
+}
+
+// addrLen returns the width the frame is encoded with, rejecting a width the
+// format does not have.
+func (f Frame) addrLen() (int, error) {
+	switch f.AddrLen {
+	case 0, 1:
+		return 1, nil
+	case 2:
+		return 2, nil
+	}
+	return 0, fmt.Errorf("%w: %d", ErrAddrWidth, f.AddrLen)
+}
+
+// addrOctets returns the link address field and rejects an address the width
+// cannot carry, which is the guard the encoder would otherwise apply silently.
+func (f Frame) addrOctets(n int) ([]byte, error) {
+	if n == 1 {
+		if f.Addr > 0xFF {
+			return nil, fmt.Errorf("%w: %d does not fit one octet", ErrAddrOutOfRange, f.Addr)
+		}
+		return []byte{byte(f.Addr)}, nil
+	}
+	return []byte{byte(f.Addr >> 8), byte(f.Addr)}, nil
+}
+
+// BroadcastAddr returns the broadcast link address at the given width.
+func BroadcastAddr(addrLen int) uint16 {
+	if addrLen == 2 {
+		return 0xFFFF
+	}
+	return AddrBroadcast
 }
 
 // Checksum returns the FT1.2 checksum: the sum of the control, address and
 // ASDU octets modulo 256. Rating: (C + A + ASDU) mod 256 for variable frames,
-// (C + A) mod 256 for fixed frames, i.e. asdu is nil there.
-func Checksum(ctrl, addr byte, asdu []byte) byte {
-	sum := ctrl + addr // byte arithmetic wraps modulo 256
+// (C + A) mod 256 for fixed frames, i.e. asdu is nil there. addrLen is the width
+// of the address field, one octet by default.
+func Checksum(ctrl byte, addr uint16, addrLen int, asdu []byte) byte {
+	if addrLen == 2 {
+		return checksum(ctrl, []byte{byte(addr >> 8), byte(addr)}, asdu)
+	}
+	return checksum(ctrl, []byte{byte(addr)}, asdu)
+}
+
+// checksum sums the octets the frame puts on the wire.
+func checksum(ctrl byte, addr []byte, asdu []byte) byte {
+	sum := ctrl
+	for _, b := range addr {
+		sum += b // byte arithmetic wraps modulo 256
+	}
 	for _, b := range asdu {
 		sum += b
 	}
@@ -264,37 +314,58 @@ func Checksum(ctrl, addr byte, asdu []byte) byte {
 
 // Encode returns the wire representation of the frame.
 //
-// The package uses one link address octet, so the variable frame length octet
-// is L = len(ASDU) + 3 (control, address and checksum octets).
+// The variable frame length octet counts the control octet, the address octets
+// and the checksum octet, so L = len(ASDU) + 2 + AddrLen.
 func (f Frame) Encode() ([]byte, error) {
+	n, err := f.addrLen()
+	if err != nil {
+		return nil, err
+	}
+	addr, err := f.addrOctets(n)
+	if err != nil {
+		return nil, err
+	}
 	switch f.Kind {
 	case KindSingle:
 		return []byte{SingleOctet}, nil
 	case KindFixed:
-		cs := Checksum(byte(f.Ctrl), f.Addr, nil)
-		return []byte{StartOctet, byte(f.Ctrl), f.Addr, cs, EndOctet}, nil
+		buf := []byte{StartOctet, byte(f.Ctrl)}
+		buf = append(buf, addr...)
+		return append(buf, checksum(byte(f.Ctrl), addr, nil), EndOctet), nil
 	case KindVariable:
-		n := len(f.ASDU)
-		if n == 0 {
+		l := len(f.ASDU) + 2 + n
+		if len(f.ASDU) == 0 {
 			return nil, ErrEmptyVariableFrame
 		}
-		if n+3 > 255 {
-			return nil, fmt.Errorf("%w: %d octets of ASDU", ErrFrameTooLong, n)
+		if l > 255 {
+			return nil, fmt.Errorf("%w: %d octets of ASDU", ErrFrameTooLong, len(f.ASDU))
 		}
-		l := byte(n + 3)
-		buf := make([]byte, 0, n+8)
-		buf = append(buf, StartVarOctet, l, l, StartVarOctet, byte(f.Ctrl), f.Addr)
+		buf := make([]byte, 0, l+5)
+		buf = append(buf, StartVarOctet, byte(l), byte(l), StartVarOctet, byte(f.Ctrl))
+		buf = append(buf, addr...)
 		buf = append(buf, f.ASDU...)
-		buf = append(buf, Checksum(byte(f.Ctrl), f.Addr, f.ASDU), EndOctet)
-		return buf, nil
+		return append(buf, checksum(byte(f.Ctrl), addr, f.ASDU), EndOctet), nil
 	default:
 		return nil, fmt.Errorf("ft12: unknown frame kind %d", uint8(f.Kind))
 	}
 }
 
-// ReadFrame reads exactly one FT1.2 frame from r. A clean end of stream between
-// frames yields io.EOF; a truncated frame yields io.ErrUnexpectedEOF.
-func ReadFrame(r io.Reader) (Frame, error) {
+// ReadFrame reads exactly one FT1.2 frame with a one-octet link address. A clean
+// end of stream between frames yields io.EOF; a truncated frame yields
+// io.ErrUnexpectedEOF.
+func ReadFrame(r io.Reader) (Frame, error) { return ReadFrameWidth(r, 1) }
+
+// ReadFrameWidth reads exactly one FT1.2 frame whose link address is addrLen
+// octets wide. A frame is not self-describing in that field — a variable frame's
+// length cannot tell the address octets from the ASDU — so the width is line
+// configuration, which is what the profile carries.
+func ReadFrameWidth(r io.Reader, addrLen int) (Frame, error) {
+	if addrLen == 0 {
+		addrLen = 1
+	}
+	if addrLen != 1 && addrLen != 2 {
+		return Frame{}, fmt.Errorf("%w: %d", ErrAddrWidth, addrLen)
+	}
 	var head [1]byte
 	if _, err := io.ReadFull(r, head[:]); err != nil {
 		return Frame{}, err
@@ -303,9 +374,9 @@ func ReadFrame(r io.Reader) (Frame, error) {
 	case SingleOctet:
 		return Frame{Kind: KindSingle}, nil
 	case StartOctet:
-		return readFixed(r)
+		return readFixed(r, addrLen)
 	case StartVarOctet:
-		return readVariable(r)
+		return readVariable(r, addrLen)
 	default:
 		return Frame{}, fmt.Errorf("%w: %#02x", ErrBadStart, head[0])
 	}
@@ -324,21 +395,23 @@ func readFull(r io.Reader, buf []byte) error {
 	return nil
 }
 
-func readFixed(r io.Reader) (Frame, error) {
-	var b [4]byte // C A CS 16H
-	if err := readFull(r, b[:]); err != nil {
+func readFixed(r io.Reader, addrLen int) (Frame, error) {
+	b := make([]byte, 2+addrLen+1) // C A... CS 16H
+	if err := readFull(r, b); err != nil {
 		return Frame{}, err
 	}
-	if b[3] != EndOctet {
-		return Frame{}, fmt.Errorf("%w: %#02x", ErrBadEnd, b[3])
+	end := b[len(b)-1]
+	if end != EndOctet {
+		return Frame{}, fmt.Errorf("%w: %#02x", ErrBadEnd, end)
 	}
-	if want := Checksum(b[0], b[1], nil); b[2] != want {
-		return Frame{}, fmt.Errorf("%w: got %#02x want %#02x", ErrChecksum, b[2], want)
+	addr := decodeAddr(b[1:1+addrLen], addrLen)
+	if want := checksum(b[0], b[1:1+addrLen], nil); b[len(b)-2] != want {
+		return Frame{}, fmt.Errorf("%w: got %#02x want %#02x", ErrChecksum, b[len(b)-2], want)
 	}
-	return Frame{Kind: KindFixed, Ctrl: Ctrl(b[0]), Addr: b[1]}, nil
+	return Frame{Kind: KindFixed, Ctrl: Ctrl(b[0]), Addr: addr, AddrLen: addrLen}, nil
 }
 
-func readVariable(r io.Reader) (Frame, error) {
+func readVariable(r io.Reader, addrLen int) (Frame, error) {
 	var l [2]byte // the length octet appears twice
 	if err := readFull(r, l[:]); err != nil {
 		return Frame{}, err
@@ -346,8 +419,11 @@ func readVariable(r io.Reader) (Frame, error) {
 	if l[0] != l[1] {
 		return Frame{}, fmt.Errorf("%w: %d != %d", ErrBadLength, l[0], l[1])
 	}
-	if l[0] < 3 {
-		return Frame{}, fmt.Errorf("%w: L=%d", ErrBadLength, l[0])
+	// L counts the control, the address and the checksum octet. Anything shorter
+	// cannot be a variable frame at this address width, which is the one place a
+	// wrong width shows up as a named error rather than a checksum mismatch.
+	if shortest := 2 + addrLen + 1; int(l[0]) < shortest {
+		return Frame{}, fmt.Errorf("%w: L=%d for a %d-octet address", ErrBadLength, l[0], addrLen)
 	}
 	var start [1]byte
 	if err := readFull(r, start[:]); err != nil {
@@ -356,7 +432,7 @@ func readVariable(r io.Reader) (Frame, error) {
 	if start[0] != StartVarOctet {
 		return Frame{}, fmt.Errorf("%w: %#02x", ErrBadStart, start[0])
 	}
-	body := make([]byte, int(l[0])+1) // C A ASDU CS 16H
+	body := make([]byte, int(l[0])+1) // C A... ASDU CS 16H
 	if err := readFull(r, body); err != nil {
 		return Frame{}, err
 	}
@@ -364,21 +440,19 @@ func readVariable(r io.Reader) (Frame, error) {
 	if end != EndOctet {
 		return Frame{}, fmt.Errorf("%w: %#02x", ErrBadEnd, end)
 	}
-	asdu := body[2 : len(body)-2]
-	if want := Checksum(body[0], body[1], asdu); body[len(body)-2] != want {
+	asdu := body[1+addrLen : len(body)-2]
+	if want := checksum(body[0], body[1:1+addrLen], asdu); body[len(body)-2] != want {
 		return Frame{}, fmt.Errorf("%w: got %#02x want %#02x", ErrChecksum, body[len(body)-2], want)
 	}
-	return Frame{Kind: KindVariable, Ctrl: Ctrl(body[0]), Addr: body[1], ASDU: asdu}, nil
+	return Frame{Kind: KindVariable, Ctrl: Ctrl(body[0]), Addr: decodeAddr(body[1:1+addrLen], addrLen), AddrLen: addrLen, ASDU: asdu}, nil
 }
 
-// frameAddr narrows a link address to the single octet a frame carries. The
-// callers validate the range first; anything else becomes the broadcast
-// address rather than a silently truncated address.
-func frameAddr(addr uint16) byte {
-	if addr > AddrBroadcast {
-		return byte(AddrBroadcast)
+// decodeAddr assembles the link address from its octets, high octet first.
+func decodeAddr(b []byte, addrLen int) uint16 {
+	if addrLen == 2 {
+		return uint16(b[0])<<8 | uint16(b[1])
 	}
-	return byte(addr)
+	return uint16(b[0])
 }
 
 // stateOf reads a link state from its atomic slot.

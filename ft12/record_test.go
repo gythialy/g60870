@@ -184,7 +184,7 @@ func TestRecordAddrReadsTheFrameLayout(t *testing.T) {
 			if err != nil {
 				t.Fatalf("encode: %v", err)
 			}
-			if got := recordAddr(raw); got != c.want {
+			if got := recordAddr(raw, 1); got != c.want {
 				t.Fatalf("recordAddr(% x) = %d, want %d", raw, got, c.want)
 			}
 		})

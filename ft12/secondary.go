@@ -40,7 +40,7 @@ type Secondary struct {
 // NewSecondary starts the responding side for addr and begins listening
 // immediately, so a primary may reset the link as soon as it is created.
 func NewSecondary(bus *Bus, addr uint16) (*Secondary, error) {
-	if err := checkStationAddr(addr); err != nil {
+	if err := checkStationAddr(addr, bus.AddrLen()); err != nil {
 		return nil, err
 	}
 	s := &Secondary{
@@ -160,7 +160,7 @@ func (s *Secondary) handle(f Frame) {
 		return // the primary never acknowledges; ignore a stray E5H
 	}
 	broadcast := uint16(f.Addr) == AddrBroadcast
-	if f.Addr != frameAddr(s.addr) && !broadcast {
+	if f.Addr != s.addr && !broadcast {
 		return
 	}
 	if !f.Ctrl.Primary() {
@@ -268,7 +268,7 @@ func (s *Secondary) respond(class link.Class) {
 		s.noData(acd, dfc)
 		return
 	}
-	s.emit(Frame{Kind: KindVariable, Ctrl: SecondaryCtrl(FuncData, acd, dfc), Addr: frameAddr(s.addr), ASDU: asdu})
+	s.emit(Frame{Kind: KindVariable, Ctrl: SecondaryCtrl(FuncData, acd, dfc), Addr: s.addr, ASDU: asdu})
 }
 
 // ack acknowledges a received frame without data.
@@ -278,7 +278,7 @@ func (s *Secondary) ack() {
 		s.emitSingle() // E5H: short acknowledgement, nothing pending
 		return
 	}
-	s.emit(Frame{Kind: KindFixed, Ctrl: SecondaryCtrl(FuncAck, acd, dfc), Addr: frameAddr(s.addr)})
+	s.emit(Frame{Kind: KindFixed, Ctrl: SecondaryCtrl(FuncAck, acd, dfc), Addr: s.addr})
 }
 
 // noData answers a poll that found nothing to send.
@@ -287,18 +287,18 @@ func (s *Secondary) noData(acd, dfc bool) {
 		s.emitSingle()
 		return
 	}
-	s.emit(Frame{Kind: KindFixed, Ctrl: SecondaryCtrl(FuncNoData, acd, dfc), Addr: frameAddr(s.addr)})
+	s.emit(Frame{Kind: KindFixed, Ctrl: SecondaryCtrl(FuncNoData, acd, dfc), Addr: s.addr})
 }
 
 // status answers a link-status request.
 func (s *Secondary) status() {
 	acd, dfc := s.flags()
-	s.emit(Frame{Kind: KindFixed, Ctrl: SecondaryCtrl(FuncStatus, acd, dfc), Addr: frameAddr(s.addr)})
+	s.emit(Frame{Kind: KindFixed, Ctrl: SecondaryCtrl(FuncStatus, acd, dfc), Addr: s.addr})
 }
 
 // nack rejects a frame the station cannot serve.
 func (s *Secondary) nack() {
-	s.emit(Frame{Kind: KindFixed, Ctrl: SecondaryCtrl(FuncNack, false, false), Addr: frameAddr(s.addr)})
+	s.emit(Frame{Kind: KindFixed, Ctrl: SecondaryCtrl(FuncNack, false, false), Addr: s.addr})
 }
 
 // repeat re-sends the previous response, as a repeated frame requires.

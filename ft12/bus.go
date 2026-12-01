@@ -71,6 +71,9 @@ type Options struct {
 	// Profile supplies defaults for the field widths. Zero means
 	// profile.IEC101.
 	Profile profile.Profile
+	// AddrLen is the link address width in octets. Zero takes the profile's
+	// LinkAddrLen and, when that is zero too, one octet.
+	AddrLen int
 
 	// Baud is the line speed; it selects the frame gap and the maximum
 	// frame length.
@@ -134,6 +137,12 @@ func (o Options) normalize() Options {
 			}
 		}
 	}
+	if o.AddrLen == 0 && o.Profile.LinkAddrLen != 0 {
+		o.AddrLen = o.Profile.LinkAddrLen
+	}
+	if o.AddrLen == 0 {
+		o.AddrLen = 1
+	}
 	if o.Baud <= 0 {
 		o.Baud = DefaultBaud
 	}
@@ -175,6 +184,9 @@ func (o Options) Validate() error {
 		if err := o.Fields.Validate(); err != nil {
 			return err
 		}
+	}
+	if o.AddrLen != 0 && o.AddrLen != 1 && o.AddrLen != 2 {
+		return fmt.Errorf("%w: %d", ErrAddrWidth, o.AddrLen)
 	}
 	return nil
 }
@@ -272,6 +284,9 @@ func (b *Bus) Done() <-chan struct{} { return b.done }
 // Options returns the normalised options in use.
 func (b *Bus) Options() Options { return b.opt }
 
+// AddrLen reports the link address width in octets.
+func (b *Bus) AddrLen() int { return b.opt.AddrLen }
+
 // FrameGap reports the inter-frame gap the bus enforces.
 func (b *Bus) FrameGap() time.Duration { return b.opt.FrameGap }
 
@@ -300,6 +315,9 @@ func (b *Bus) Err() error {
 // WriteFrame encodes and transmits one frame with the gap and direction rules
 // applied.
 func (b *Bus) WriteFrame(f Frame) error {
+	if f.AddrLen == 0 {
+		f.AddrLen = b.opt.AddrLen
+	}
 	data, err := f.Encode()
 	if err != nil {
 		return err
@@ -366,12 +384,12 @@ func (b *Bus) recvLoop() {
 		if tap != nil {
 			tap.reset()
 		}
-		f, err := ReadFrame(src)
+		f, err := ReadFrameWidth(src, b.opt.AddrLen)
 		if tap != nil && len(tap.raw) > 0 {
 			// Recorded after the octets were read and before the frame is
 			// interpreted, so a frame this layer rejects is still evidence of
 			// what the line carried.
-			b.rec.RecordLink(capture.DirIn, recordAddr(tap.raw), tap.raw)
+			b.rec.RecordLink(capture.DirIn, recordAddr(tap.raw, b.opt.AddrLen), tap.raw)
 		}
 		if err != nil {
 			b.errMu.Lock()
@@ -412,7 +430,7 @@ func (b *Bus) write(data []byte) error {
 	if b.rec != nil {
 		// Recorded before the octets leave, on the writer goroutine, so the
 		// recording is in wire order.
-		b.rec.RecordLink(capture.DirOut, recordAddr(data), data)
+		b.rec.RecordLink(capture.DirOut, recordAddr(data, b.opt.AddrLen), data)
 	}
 	// A transport that supports deadlines must not be able to wedge the link
 	// when the far end stops reading.

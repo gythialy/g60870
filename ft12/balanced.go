@@ -43,10 +43,10 @@ type Balanced struct {
 // own frames to peer, the only other station on the line. It listens
 // immediately.
 func NewBalanced(bus *Bus, addr, peer uint16) (*Balanced, error) {
-	if err := checkStationAddr(addr); err != nil {
+	if err := checkStationAddr(addr, bus.AddrLen()); err != nil {
 		return nil, err
 	}
-	if err := checkStationAddr(peer); err != nil {
+	if err := checkStationAddr(peer, bus.AddrLen()); err != nil {
 		return nil, err
 	}
 	b := &Balanced{
@@ -199,7 +199,7 @@ func (b *Balanced) handleRequest(f Frame) {
 	if f.Kind == KindSingle || !f.Ctrl.Primary() {
 		return // a stray acknowledgement, or an answer nobody is waiting for
 	}
-	if f.Addr != frameAddr(b.addr) {
+	if f.Addr != b.addr {
 		return
 	}
 	b.stats.RecvFrames.Add(1)
@@ -230,9 +230,9 @@ func (b *Balanced) handleRequest(f Frame) {
 	case FuncResetUserProcess:
 		b.emitSingle()
 	case FuncRequestStatus:
-		b.emit(Frame{Kind: KindFixed, Ctrl: SecondaryCtrl(FuncStatus, false, false), Addr: frameAddr(b.addr)})
+		b.emit(Frame{Kind: KindFixed, Ctrl: SecondaryCtrl(FuncStatus, false, false), Addr: b.addr})
 	default:
-		b.emit(Frame{Kind: KindFixed, Ctrl: SecondaryCtrl(FuncNack, false, false), Addr: frameAddr(b.addr)})
+		b.emit(Frame{Kind: KindFixed, Ctrl: SecondaryCtrl(FuncNack, false, false), Addr: b.addr})
 	}
 }
 
@@ -251,7 +251,7 @@ func (b *Balanced) duplicate(f Frame) bool {
 
 // reset sends a link reset and waits for the acknowledgement.
 func (b *Balanced) reset() error {
-	f := Frame{Kind: KindFixed, Ctrl: PrimaryCtrl(FuncResetLink, false, false), Addr: frameAddr(b.peer)}
+	f := Frame{Kind: KindFixed, Ctrl: PrimaryCtrl(FuncResetLink, false, false), Addr: b.peer}
 	for attempt := 1; attempt <= b.opt.MaxRetries; attempt++ {
 		if attempt > 1 {
 			b.stats.Retransmits.Add(1)
@@ -274,11 +274,11 @@ func (b *Balanced) reset() error {
 // transmit sends one queued PDU, retrying with unchanged FCB.
 func (b *Balanced) transmit(j *job) error {
 	if j.noReply {
-		f := Frame{Kind: KindVariable, Ctrl: PrimaryCtrl(FuncSendNoReply, false, false), Addr: frameAddr(b.peer), ASDU: j.pdu}
+		f := Frame{Kind: KindVariable, Ctrl: PrimaryCtrl(FuncSendNoReply, false, false), Addr: b.peer, ASDU: j.pdu}
 		return b.write(f)
 	}
 	b.txFCB = !b.txFCB
-	f := Frame{Kind: KindVariable, Ctrl: PrimaryCtrl(FuncSendConfirm, b.txFCB, true), Addr: frameAddr(b.peer), ASDU: j.pdu}
+	f := Frame{Kind: KindVariable, Ctrl: PrimaryCtrl(FuncSendConfirm, b.txFCB, true), Addr: b.peer, ASDU: j.pdu}
 	lastErr := link.ErrTimeout
 	for attempt := 1; attempt <= b.opt.MaxRetries; attempt++ {
 		if attempt > 1 {

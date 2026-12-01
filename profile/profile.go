@@ -47,6 +47,9 @@ type Profile struct {
 	Port int
 
 	// 101 specifics.
+	// LinkAddrLen is the link address width in octets: one, the standard's
+	// default, or two for the regional configurations that use a wide address.
+	// Zero means one.
 	LinkAddrLen int
 	Mode        Mode
 	MaxRetries  int
@@ -89,7 +92,7 @@ var IEC101 = Profile{
 	T1:          15 * time.Second,
 	T2:          10 * time.Second,
 	T3:          20 * time.Second,
-	LinkAddrLen: 2,
+	LinkAddrLen: 1,
 	Mode:        Unbalanced,
 	MaxRetries:  6,
 }
