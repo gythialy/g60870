@@ -9,7 +9,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
-	"sort"
+	"slices"
 	"strings"
 	"time"
 
@@ -411,7 +411,7 @@ func listRecords(dir, prefix string) ([]string, error) {
 		}
 		paths = append(paths, filepath.Join(dir, name))
 	}
-	sort.Strings(paths)
+	slices.Sort(paths)
 	return paths, nil
 }
 

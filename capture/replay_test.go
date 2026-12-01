@@ -106,7 +106,7 @@ func TestPlayerStreamCancel(t *testing.T) {
 	}
 	defer func() { _ = p.Close() }()
 
-	ctx, cancel := context.WithCancel(context.Background())
+	ctx, cancel := context.WithCancel(t.Context())
 	defer cancel()
 	stream := p.Stream(ctx)
 
@@ -148,7 +148,7 @@ func TestPlayerStreamComplete(t *testing.T) {
 	defer func() { _ = p.Close() }()
 
 	n := 0
-	for e := range p.Stream(context.Background()) {
+	for e := range p.Stream(t.Context()) {
 		n++
 		if e.Seq != uint64(n) {
 			t.Fatalf("record %d has seq %d", n, e.Seq)
@@ -179,7 +179,7 @@ func TestPlayerStreamReportsCorruption(t *testing.T) {
 		t.Fatalf("OpenPlayer: %v", err)
 	}
 	defer func() { _ = p.Close() }()
-	for range p.Stream(context.Background()) {
+	for range p.Stream(t.Context()) {
 	}
 	if err := p.Err(); !errors.Is(err, ErrCorrupt) {
 		t.Fatalf("Err = %v, want ErrCorrupt", err)
