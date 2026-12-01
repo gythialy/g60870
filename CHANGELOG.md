@@ -6,7 +6,7 @@ section for the release that contains it. Design rationale for the behaviour bel
 in [`docs/design/architecture.md`](docs/design/architecture.md); measured performance
 is in [`docs/design/performance-baseline.md`](docs/design/performance-baseline.md).
 
-## v0.1.0 — unreleased
+## v0.1.0 — 2026-12-01
 
 First release. One application layer shared by the two protocols, an IEC 60870-5-104
 and an IEC 60870-5-101 link layer, a station layer for both roles, dual-network
