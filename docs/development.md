@@ -1,5 +1,7 @@
 # Development guide (g60870)
 
+**English** | [简体中文](development.zh-CN.md)
+
 ## Prerequisites
 
 - Go 1.26 (`go.mod` pins it).

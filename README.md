@@ -1,5 +1,9 @@
 # g60870
 
+<img src="site/assets/banner.svg" alt="g60870 — IEC 60870-5-101/-104 in Go" width="100%">
+
+**English** | [简体中文](README.zh-CN.md)
+
 [![CI](https://github.com/gythialy/g60870/actions/workflows/ci.yaml/badge.svg)](https://github.com/gythialy/g60870/actions/workflows/ci.yaml)
 [![Go Reference](https://pkg.go.dev/badge/github.com/gythialy/g60870.svg)](https://pkg.go.dev/github.com/gythialy/g60870)
 [![Go Version](https://img.shields.io/badge/go-1.26-blue.svg)](https://go.dev/)
@@ -154,10 +158,12 @@ simulator:
 go test ./ft12/... -run TestBus -v
 ```
 
-## Design
+## Documentation
 
 - [Architecture](docs/design/architecture.md) — layering, design decisions, concurrency
   model, protocol specifics, testing approach, performance budgets.
+- [SDK usage](docs/sdk-usage.md) — master, outstation, escape hatches, field lengths.
+- [Development guide](docs/development.md) — build, test, coverage floors, benchmarks.
 
 ## Licence
 
