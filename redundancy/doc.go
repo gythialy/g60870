@@ -24,7 +24,8 @@
 //
 // Every edge is reported as a named Event through Policy.OnTransition:
 // EventStart, EventPromote, EventFailover, EventSwitched, EventAborted,
-// EventSuppressed, EventPlanesDown, EventInitFailed and EventRecovered.
+// EventSuppressed, EventPlanesDown, EventInitFailed, EventRecovered and
+// EventStopFailed.
 //
 // # Switch criteria
 //
@@ -44,7 +45,8 @@
 //  2. drain the dispatch in flight (the snapshot of outstanding work);
 //  3. swap planes and bump the generation;
 //  4. re-run Policy.Initialise exactly once on the new plane;
-//  5. resume the queue.
+//  5. resume the queue and stop the demoted plane with Policy.Stop, bounded by
+//     Policy.StopTimeout and off the active plane's path.
 //
 // # Standby handling
 //
@@ -59,7 +61,7 @@
 // # Deliberately out of scope
 //
 // The group does not encode protocol frames: probing and STOPDT are expressed
-// as opaque PDUs supplied by the caller (Policy.Probe) so that the package
-// depends on link alone. It does not close a demoted plane either — the link's
-// own supervision (and Group.Close) owns that.
+// as opaque PDUs supplied by the caller (Policy.Probe, Policy.Stop) so that the
+// package depends on link alone. It does not close a demoted plane either — the
+// link's own supervision (and Group.Close) owns that.
 package redundancy

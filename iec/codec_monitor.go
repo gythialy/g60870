@@ -12,22 +12,22 @@ func decodeMonitor(d *Decoder, t TypeID, addr uint32, ar *Arena) (Object, error)
 	switch t {
 	case MSPNA1:
 		siq := d.U8()
-		return ar.putSingle(SinglePoint{IOA: addr, Val: siq&0x01 != 0, Q: QualityFrom(siq)}), nil
+		return ar.putSingle(SinglePoint{IOA: addr, Val: siq&0x01 != 0, Q: QualityFromSIQ(siq)}), nil
 	case MSPTA1:
 		siq := d.U8()
-		return ar.putSingle(SinglePoint{IOA: addr, Val: siq&0x01 != 0, Q: QualityFrom(siq), T: decodeCP24ToT(d)}), nil
+		return ar.putSingle(SinglePoint{IOA: addr, Val: siq&0x01 != 0, Q: QualityFromSIQ(siq), T: decodeCP24ToT(d)}), nil
 	case MSPTB1:
 		siq := d.U8()
-		return ar.putSingle(SinglePoint{IOA: addr, Val: siq&0x01 != 0, Q: QualityFrom(siq), T: decodeCP56Ptr(d)}), nil
+		return ar.putSingle(SinglePoint{IOA: addr, Val: siq&0x01 != 0, Q: QualityFromSIQ(siq), T: decodeCP56Ptr(d)}), nil
 	case MDPNA1:
 		diq := d.U8()
-		return ar.putDouble(DoublePoint{IOA: addr, Val: diq & 0x03, Q: QualityFrom(diq)}), nil
+		return ar.putDouble(DoublePoint{IOA: addr, Val: diq & 0x03, Q: QualityFromDIQ(diq)}), nil
 	case MDPTA1:
 		diq := d.U8()
-		return ar.putDouble(DoublePoint{IOA: addr, Val: diq & 0x03, Q: QualityFrom(diq), T: decodeCP24ToT(d)}), nil
+		return ar.putDouble(DoublePoint{IOA: addr, Val: diq & 0x03, Q: QualityFromDIQ(diq), T: decodeCP24ToT(d)}), nil
 	case MDPTB1:
 		diq := d.U8()
-		return ar.putDouble(DoublePoint{IOA: addr, Val: diq & 0x03, Q: QualityFrom(diq), T: decodeCP56Ptr(d)}), nil
+		return ar.putDouble(DoublePoint{IOA: addr, Val: diq & 0x03, Q: QualityFromDIQ(diq), T: decodeCP56Ptr(d)}), nil
 	case MSTNA1, MSTTA1:
 		vti := d.U8()
 		o := StepPosition{IOA: addr, Val: stepValue(vti), Transient: vti&0x80 != 0, Q: QualityFrom(d.U8())}
@@ -115,7 +115,7 @@ func encodeMonitor(e *Encoder, t TypeID, o Object) error {
 		if !ok {
 			return typeMismatch(t, o)
 		}
-		siq := v.Q.Byte()
+		siq := v.Q.Byte() &^ 0x01
 		if v.Val {
 			siq |= 0x01
 		}
@@ -126,7 +126,7 @@ func encodeMonitor(e *Encoder, t TypeID, o Object) error {
 		if !ok {
 			return typeMismatch(t, o)
 		}
-		e.U8(v.Q.Byte() | (v.Val & 0x03))
+		e.U8((v.Q.Byte() &^ 0x03) | (v.Val & 0x03))
 		encodeTagFor(e, t, v.T)
 	case MSTNA1, MSTTA1, MSTTB1:
 		v, ok := o.(*StepPosition)

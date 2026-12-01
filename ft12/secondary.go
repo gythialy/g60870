@@ -121,7 +121,14 @@ func (s *Secondary) Stats() *link.Stats { return s.stats }
 
 // Close stops the responder and closes the bus.
 func (s *Secondary) Close() error {
-	s.closeOnce.Do(func() { close(s.done) })
+	s.closeOnce.Do(func() {
+		s.mu.Lock()
+		// Set before unlocking so a Send racing with Close sees the link as
+		// closed instead of queueing a frame that can never leave.
+		s.closed = true
+		s.mu.Unlock()
+		close(s.done)
+	})
 	s.wg.Wait()
 	return s.bus.Close()
 }

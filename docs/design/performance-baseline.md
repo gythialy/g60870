@@ -153,17 +153,28 @@ already rejects the object pool that would hide it.
 
 - **Warn first, block later.** For the first two releases the job reports and
   does not fail; after that a regression above the threshold fails the build.
-  The gate cannot block today anyway: §4 shows three targets are unmet, so a
-  blocking gate would fail on the committed baseline itself.
-- The job runs the §1 command with `-count=5`, takes the median (never a single
-  sample), and compares with `benchstat` against the previous run it keeps
-  itself; this file is the human-readable record of that run and the reference a
-  reviewer compares against.
+  The switch is the `BENCH_GATE_BLOCKING` constant at the top of
+  `.github/workflows/ci.yaml`: the benchmark job's verdict already reaches the
+  aggregate `ci` job, so flipping that one value is the whole change. The
+  evidence for keeping it at `0` and the precondition for flipping it are in the
+  header of [`scripts/bench-gate.sh`](../../scripts/bench-gate.sh) (#48).
+- The gate measures with `-benchtime=100x -count=10 -benchmem` after a discarded
+  warm-up run, drops the first sample of every benchmark, and takes medians
+  (never a single sample). The protocol is recorded in the baseline header and a
+  baseline recorded under a different protocol is refused rather than compared.
+- The time column is only enforced when the machine is the one that recorded the
+  baseline *and* a calibration passes: two runs of the unchanged tree, whose
+  largest per-benchmark difference is the noise floor, must agree to within half
+  the budget. Otherwise the gate prints
+  `time gate: skipped (measurement noise X% > budget/2)` and reports the delta
+  without enforcing it. On the recording machine the floor is 17–132 % at a fixed
+  100 iterations and 5.7–7.5 % at `-benchtime=100ms`, so a duration-based
+  protocol and a re-recorded baseline are the next increment for the time column.
+- Allocation counts are compared exactly, and are enforced on every machine: an
+  allocs/op change is a regression even when ns/op is flat.
 - A regression is reported by benchmark name with the delta; the threshold is
   20 %, the level at which `feature-breakdown.md` F12.3 requires the affected
   benchmark to be named.
-- Allocation counts are compared exactly: an allocs/op change is a regression
-  even when ns/op is flat.
 
 ## 6. Reproducing a comparison
 
@@ -176,6 +187,14 @@ go test ./iec/ -run XXX -bench 'AppendTo/single' -benchmem
 
 # whole-tree sweep, as wired into the Makefile (bench target)
 go test -run='^$' -bench=. -benchmem ./...
+```
+
+None of those is the gate's command. To reproduce what CI compares, or to
+re-record the committed reference, use the gate itself (§5):
+
+```sh
+scripts/bench-gate.sh                     # what a review and CI run
+scripts/bench-gate.sh --write-baseline    # re-record scripts/bench-baseline.txt
 ```
 
 Numbers are only comparable on the same machine and Go version; a container or
@@ -283,3 +302,48 @@ the ASDU, and calling `Reserve` for the same type again — or decoding into the
 same arena again — invalidates the objects of the earlier result. Reserving for a
 different type is safe and is what lets one arena hold several decoded ASDUs:
 only that type's slice grows.
+
+## Update 2026-12-01: the gate measures a different thing (#48)
+
+`scripts/bench-baseline.txt` was re-recorded under the protocol #48 introduced —
+`-benchtime=100x -count=10 -benchmem`, after a discarded warm-up run, first sample
+of every benchmark dropped — so the file and the run it is compared against are
+the same experiment. §1–§4 above, and every update before this one, are the record
+of the earlier command (`-bench . -benchmem -count=3`, no warm-up, no calibration)
+and are left as they were measured; the two are not interchangeable, which is why
+the gate refuses a baseline whose header names a different protocol.
+
+Unchanged tree, so every difference below is measurement. Medians of the nine
+retained samples, same machine:
+
+| Benchmark | earlier record | #48 protocol | difference |
+| --- | ---: | ---: | ---: |
+| `Parse/I` | 3.466 | 6.25 | +80 % |
+| `Parse/S` | 3.224 | 6.66 | +107 % |
+| `AppendTo/I` | 4.159 | 6.66 | +60 % |
+| `AppendTo/single` | 16.08 | 15.00 | −6.7 % |
+| `AppendTo/127-sq` | 463.6 | 503.8 | +8.7 % |
+| `DecodeArena/single` | 17.68 | 57.09 | +223 % |
+| `DecodeArena/127` | 928.0 | 989.6 | +6.6 % |
+| `DecodeInto/single` | 22.49 | 64.17 | +185 % |
+| `Decode/single` | 24.33 | 69.59 | +186 % |
+| `Encode/I` | 78.03 | 114.6 | +47 % |
+
+Three points, and none of them is a regression:
+
+1. The allocation columns match exactly (0 for `AppendTo` and `DecodeArena`, 1 for
+   `Encode/*`, 127/128 for the allocating decode paths), which is the part the
+   gate enforces on every machine.
+2. The percentages are largest where the benchmark is smallest, and that is the
+   remaining problem rather than a property of the code: at 100 fixed iterations
+   a 4 ns benchmark is measured over 400 ns, and two back-to-back runs of the same
+   tree differed by 17–132 % on this machine (§5). The earlier record is not the
+   same experiment: §1 leaves the benchtime at Go's default, one second per
+   sample, which is quiet but is not what the gate ever ran — the gate ran 200
+   iterations over 5 samples and reported false regressions instead of a noise
+   floor. A fixed iteration count is kept because it makes two runs the same
+   amount of work, and the calibration is what keeps it honest.
+3. A duration-based benchtime fixes it. The same pair of runs with
+   `-benchtime=100ms` measured a 7.5 % noise floor (5.7 % on another attempt) and
+   the gate's time column went active and passed, which is the increment recorded
+   in §5 as the next one.

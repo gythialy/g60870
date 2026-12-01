@@ -24,6 +24,8 @@ const (
 	DefaultTdwell = 30 * time.Second
 	// DefaultTminGap is the minimum interval between any two switchovers.
 	DefaultTminGap = 60 * time.Second
+	// DefaultStopTimeout bounds Policy.Stop.
+	DefaultStopTimeout = 5 * time.Second
 	// DefaultQueueDepth bounds the inbound event channel.
 	DefaultQueueDepth = 256
 )
@@ -132,6 +134,19 @@ type Policy struct {
 	// called once per switchover, with the plane's own link.Conn, and must
 	// return before user traffic resumes.
 	Initialise func(ctx context.Context, l link.Conn) error
+	// Stop stops a plane a switchover demoted: it sends STOPDT (104) or stops
+	// polling (101), so the old session does not keep acknowledging into a
+	// void. It is the same decoupling as Initialise and keeps this package free
+	// of station imports. It is called once per demotion, with the demoted
+	// plane's own link.Conn, after the new plane is active, on its own
+	// goroutine and with a context bounded by StopTimeout, so it never holds up
+	// the active plane. An error is recorded in Status.Err and is never fatal:
+	// the switchover has already succeeded. Nil (the default) means the demoted
+	// plane is left alone.
+	Stop func(ctx context.Context, l link.Conn) error
+	// StopTimeout bounds Policy.Stop, which is not user traffic and must not
+	// keep a demoted plane, or Close, waiting. Default DefaultStopTimeout.
+	StopTimeout time.Duration
 	// OnTransition observes every state transition. It is called from the
 	// group's goroutines and must not block.
 	OnTransition func(Transition)
@@ -159,6 +174,9 @@ func (p Policy) WithDefaults() Policy {
 	if p.TminGap == 0 {
 		p.TminGap = DefaultTminGap
 	}
+	if p.StopTimeout == 0 {
+		p.StopTimeout = DefaultStopTimeout
+	}
 	if p.Clock == nil {
 		p.Clock = SystemClock()
 	}
@@ -182,6 +200,9 @@ func (p Policy) Validate() error {
 	}
 	if p.TminGap < 0 {
 		return fmt.Errorf("%w: TminGap %s, want zero or more", ErrBadPolicy, p.TminGap)
+	}
+	if p.StopTimeout < 0 {
+		return fmt.Errorf("%w: StopTimeout %s, want zero or more", ErrBadPolicy, p.StopTimeout)
 	}
 	if p.QueueDepth < 1 {
 		return fmt.Errorf("%w: QueueDepth %d, want a positive buffer", ErrBadPolicy, p.QueueDepth)

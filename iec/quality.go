@@ -63,3 +63,15 @@ func (q ProtectionQuality) Byte() uint8 {
 func ProtectionQualityFrom(b uint8) ProtectionQuality {
 	return ProtectionQuality{BL: b&0x20 != 0, SB: b&0x40 != 0, NT: b&0x80 != 0, IV: b&0x01 != 0}
 }
+
+// QualityFromSIQ reads the quality bits of a single point octet. Bit 0 carries
+// the value (SPI), so it must never surface as OV.
+func QualityFromSIQ(b uint8) Quality {
+	return Quality{BL: b&0x20 != 0, SB: b&0x40 != 0, NT: b&0x80 != 0}
+}
+
+// QualityFromDIQ reads the quality bits of a double point octet. Bits 0-1 carry
+// the value (DPI).
+func QualityFromDIQ(b uint8) Quality {
+	return Quality{BL: b&0x20 != 0, SB: b&0x40 != 0, NT: b&0x80 != 0}
+}

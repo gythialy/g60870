@@ -15,7 +15,7 @@ says *what* ships and how it is accepted. This document says *how it is built* a
 | Goal | Consequence |
 | --- | --- |
 | One library, two protocols (IEC 60870-5-101 and -104) | The application layer is shared; all protocol differences live in the link layer |
-| Importable, no runtime dependencies | Core packages use only the standard library; serial support is an optional subpackage |
+| Importable, no runtime dependencies | Core packages use only the standard library; the serial transport is a separate subpackage and standard library only as well |
 | Behaviour is testable without hardware | Clock is injectable; serial is a PTY pair; the peer is simulated in-process |
 | Configuration, not constants | Every timeout, window and field length comes from a profile value |
 | Recording never disturbs traffic | Capture is a bounded, lock-free side tap |
@@ -49,7 +49,8 @@ modelling (engineering units, alarm processing).
 │ iec            TypeID · COT · ASDU · Objects · information elements │
 │ depends on: nothing                                                │
 └───────────────────────────────────────────────────────────────────┘
-        transport: net.Conn, net.Pipe, PTY pair, serial port, TLS
+        transport: net.Conn · net.Pipe · pseudo-terminal pair · TLS
+        (serial is simulated, §8.7; no serial port driver is implemented yet)
 ```
 
 **Dependency rule (enforced in review):**
@@ -83,46 +84,50 @@ ASDUs, a second protocol would need a second copy of that understanding.
 | D11 | 101 multiplies one `Bus` into per-address links | One link per physical port | A serial line carries many outstations; station code sees one link per address |
 | D12 | `redundancy` re-initialises via a callback | Redundancy imports station and calls Interrogate itself | Keeps the dependency graph acyclic |
 | D13 | Record files are a self-describing binary format | pcapng only; plain text | No dependency, compact, and a dump without its profile is undecodable anyway |
-| D14 | Examples are compiled and run in CI | Examples as documentation snippets | "Runs on the author's machine" is not acceptance |
+| D14 | Examples are type-checked by `go vet ./...` in CI, compiled by `make examples`, and the two that ship a test are smoke-tested by `go test ./...`; the sessions they demonstrate are what `e2e` runs end to end | Examples as documentation snippets | "Runs on the author's machine" is not acceptance |
 
 ---
 
 ## 4. Package layout and boundaries
 
+The tree, one line per file that carries a boundary. Test files are beside the
+code they test; files whose purpose the name already gives are left out.
+
 ```
-iec/
+iec/            application layer: ASDU, objects, information elements
   typeid.go     TypeID, categories, names, reserved ranges
   cot.go        Cause of transmission (reason + PN + Test)
   fieldlen.go   FieldLengths validation
   decoder.go    zero-copy cursor with sticky error
   encoder.go    preallocating cursor
-  asdu.go       header + objects encode/decode, SQ handling
-  object.go     sealed Object interface and per-type structs
+  asdu.go       header + objects encode/decode, SQ handling, the four entry points
+  object.go     sealed Object interface and per-type structs, value codecs
   quality.go    quality bit fields
   time.go       CP16Time2a, CP24Time2a, CP56Time2a
-  value.go      normalized, scaled, short float, counter, bitstring
+  arena.go      per-type object storage for zero-allocation decoding (§5.5)
   registry.go   TypeID -> codec, Register, RawObject
   errors.go
 
-link/
-  conn.go       Conn, Event, SendOptions, State, Stats
-  errors.go     ErrClosed, ErrStopped, ErrTimeout, ErrStandby, ...
+link/           the transport-agnostic contract, and nothing else
+  conn.go       Conn, Event, SendOptions, State, Stats, the sentinel errors
 
-apci/
+apci/           IEC 60870-5-104 link layer
   frame.go      APCI I/S/U encode/decode, resync reader
   conn.go       session state machine, k/w, policies
   timers.go     t1/t2/t3 on top of Clock
-  dial.go       Dial / Listen, TLS options
+  dial.go       Dial / Listen, TLS
+  profile.go    the k/w windows and t1-t3 a profile carries
 
-ft12/
+ft12/           IEC 60870-5-101 link layer
   frame.go      single char / fixed / variable frames, checksum
   bus.go        physical channel, frame gap, address multiplexing
   primary.go    reset, polling, FCB, retries, multi-drop
   secondary.go  responses, class 1/2 queues, ACD/DFC
   balanced.go   balanced scheduler
-  dial.go       Open (serial), DialTCP (gateway)
+  profile.go    the link procedure, retry budget and t1 a profile carries
+  capture.go    the octets of a frame that failed to decode, for the recorder
 
-station/
+station/        master and outstation semantics on top of a link
   store.go      concurrent point table, groups, change feed
   master.go     initialisation sequence, command helpers
   outstation.go device model, event emission
@@ -130,13 +135,22 @@ station/
   command.go    select/execute/terminate state machine
   clock.go      clock synchronisation policies
   queue.go      weighted priority queue
-  redundancy/   plane group implementing link.Conn
+  supervisor.go the optional reconnect supervisor
+
+redundancy/     plane group implementing link.Conn (group, plane, gate, phase,
+                policy, clock, errors) — a package of its own, never a child of
+                station (§10)
 
 profile/        IEC104, DL5104, IEC101, DL5101, With, Validate
-capture/        ring, tap, file, replay
-transport/      serial (optional dep), pipe, pty
-examples/       104-pair, 101-pair, redundancy, capture
-cmd/            optional debugging CLIs
+capture/        ring, recorder, self-describing record files, replay, trace
+transport/      serial: pseudo-terminal and net.Pipe simulation (no serial port
+                driver and no TCP serial gateway yet)
+internal/       buildinfo — version stamping, not part of the API
+cmd/            debugging CLIs: iec104 (master), replay (record dump)
+e2e/            whole-stack sessions: 104 over a socket, 101 over a PTY
+examples/       104-pair, 101-pair, redundancy, capture — compiled by
+                `make examples`, smoke-tested where a test comes with them (D14)
+scripts/        coverage-gate.sh, bench-gate.sh and the committed bench baseline
 ```
 
 ---
@@ -370,8 +384,9 @@ One physical channel carries several outstations. The bus owns framing, checksum
 inter-frame gap and half-duplex direction; each address becomes its own `link.Conn`:
 
 ```go
-bus, _ := ft12.Open(port, ft12.Options{Baud: 9600, Parity: ft12.Even, FrameGap: 33})
-l1 := bus.Addr(1)   // one logical link per station address
+pair := serial.Sim()  // any io.ReadWriter; transport/serial is the simulated one
+bus := ft12.NewBus(pair.A, ft12.Options{Baud: 9600, Mode: ft12.ModeUnbalanced})
+l1, _ := ft12.NewPrimary(bus, 1)   // one link.Conn per station address
 ```
 
 This is D11: without it, every station-layer code path would need to know about
@@ -660,7 +675,16 @@ that choice.
   so a test can assert "the link sent exactly these bytes in this order".
 - **PTY**: 101 end-to-end without hardware; timing assertions are skipped when PTY is
   unavailable rather than silently passing.
-- **Fuzz**: `FuzzASDU`, `FuzzFT12`, `FuzzAPCI` with the vector corpus as seeds.
+- **Fuzz**: one target per parser, each seeded from literal frames written in the test
+  rather than from the vector corpus, because a seed has to be a well-formed or
+  deliberately malformed byte string and not an ASDU:
+  `FuzzDecode` in [`iec/fuzz_test.go`](../../iec/fuzz_test.go) (ASDUs; a frame it accepts
+  must re-encode and decode again to the same type and object count),
+  `FuzzParse` in [`apci/frame_test.go`](../../apci/frame_test.go) (any APCI octets; an
+  accepted frame must re-encode to exactly the bytes it came from) and
+  `FuzzReadFrame` in [`ft12/fuzz_test.go`](../../ft12/fuzz_test.go) (FT1.2 octets, same
+  re-encode rule). `make fuzz` runs whatever `go test -list '^Fuzz'` finds, so a target
+  added to a package is picked up without a change here.
 - **Invariants** are asserted directly: one active plane, no value published before
   refresh, no goroutine after `Close`.
 
@@ -674,7 +698,7 @@ that choice.
 | Recorded traffic | Files are `0600`; a record contains control commands |
 | Logs | No credentials, keys or full frame dumps at info level |
 | Telecontrol | Select-before-operate enforced unless explicitly configured otherwise |
-| Input | Every length is validated before allocation; fuzzing is part of CI |
+| Input | Every length is validated before allocation; the fuzz targets' seed corpus runs on every CI run as ordinary tests, and `make fuzz` runs them for real (`FUZZTIME`, default 30 s) |
 
 IEC 62351 (end-to-end security above TCP) is out of scope; the TLS hook is the boundary
 where it would attach.

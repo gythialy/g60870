@@ -5,6 +5,26 @@ on:
     branches: [main]
   pull_request:
 
+# Warn-only rollout of the benchmark gate (issues #36, #48).
+#
+# The gate's own verdict reaches the aggregate `ci` job as needs.bench.outputs.gate.
+# This constant decides whether that verdict blocks the merge. Flipping the "0"
+# below to "1" is the whole change: the aggregate job already tests the verdict,
+# the benchmark step keeps its continue-on-error so a regression shows up as a
+# red gate in the log and the job summary rather than as a failed job, and
+# nothing else needs to move.
+#
+# It stays "0" because five consecutive green runs of an unchanged tree are not
+# yet five runs with the time gate *active*: on the machine that recorded the
+# baseline the calibration refuses the time column (noise floor 17-132 % against
+# a budget/2 of 10 %), and on a shared ubuntu runner the time column is not
+# comparable with a darwin baseline at all. What a blocking job would enforce
+# today is the allocation half plus "no recorded benchmark disappeared", which is
+# a policy decision, not a measurement one. The evidence is in the header of
+# scripts/bench-gate.sh.
+env:
+  BENCH_GATE_BLOCKING: "0"
+
 # PRs: a new push cancels the previous run. main: never cancel, every commit is
 # verified in full for release provenance.
 concurrency:
@@ -71,35 +91,55 @@ jobs:
         run: scripts/coverage-gate.sh
 
   # Warn-only for now, per the F12.3 rollout in
-  # docs/design/performance-baseline.md §5: the job reports and does not block
-  # the merge. Two reasons it cannot block yet — the §4 targets are unmet on the
-  # committed baseline, and a shared runner has no relationship to the machine
-  # that recorded it (the gate reports the time half as not comparable there and
-  # enforces the allocation half, which is machine-independent).
+  # docs/design/performance-baseline.md §5 and the evidence in the header of
+  # scripts/bench-gate.sh (#48). The gate was made honest rather than
+  # enforceable: it warms the binary, takes ten samples at -benchtime=100x, drops
+  # the first, and on the machine that recorded the baseline calibrates its own
+  # noise with two runs of the unchanged tree before it will judge the time
+  # column. Its exit status is still the gate's verdict, which is what the
+  # aggregate job reads through needs.bench.outputs.gate.
+  #
+  # Two things keep this job from blocking today. A shared runner has no
+  # relationship to the machine that recorded the baseline, so the gate reports
+  # the time half as not comparable there and enforces the allocation half, which
+  # is machine-independent. And on the recording machine itself the calibration
+  # refuses the time column: fixed iteration counts leave a 4 ns benchmark
+  # measured over 400 ns, which moves more than budget/2 between two runs of the
+  # same code.
   bench:
     needs: changes
     if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    outputs:
+      # pass | fail | skip — read by the aggregate job below.
+      gate: ${{ steps.gate.outputs.status }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version: "1.26"
-      # The exit status is kept for the job, the output is kept for the summary:
-      # piping into tee would hand the step the log writer's status instead.
+      # The exit status is kept for the job, the output is kept for the
+      # aggregate job, and the log is kept for the summary: piping into tee
+      # would hand the step the log writer's status instead.
       - name: Benchmark gate
+        id: gate
         continue-on-error: true
         run: |
           status=0
           scripts/bench-gate.sh > bench-gate.log 2>&1 || status=$?
           cat bench-gate.log
+          if [ "$status" -eq 0 ]; then
+            echo "status=pass" >> "$GITHUB_OUTPUT"
+          else
+            echo "status=fail" >> "$GITHUB_OUTPUT"
+          fi
           exit "$status"
       - name: Job summary
         if: always()
         run: |
           {
-            echo "### Benchmark gate — warn-only"
+            echo "### Benchmark gate — gate verdict: ${{ steps.gate.outputs.status || 'not run' }}"
             echo
             echo '```'
             cat bench-gate.log 2>/dev/null || echo "the gate produced no output"
@@ -115,16 +155,20 @@ jobs:
     steps:
       - name: Check results
         run: |
-          echo "changes=${{ needs.changes.result }} lint=${{ needs.lint.result }} test=${{ needs.test.result }} bench=${{ needs.bench.result }}"
+          echo "changes=${{ needs.changes.result }} lint=${{ needs.lint.result }} test=${{ needs.test.result }} bench=${{ needs.bench.result }} bench_gate=${{ needs.bench.outputs.gate }}"
           test "${{ needs.changes.result }}" = "success"
           test "${{ needs.lint.result }}" != "failure" && test "${{ needs.lint.result }}" != "cancelled"
           test "${{ needs.test.result }}" != "failure" && test "${{ needs.test.result }}" != "cancelled"
-          # bench is warn-only: report it, never fail on it. To make it blocking
-          # when the rollout in performance-baseline.md §5 ends, two edits are
-          # needed and this comment names both: drop `continue-on-error` from the
-          # benchmark step, and replace the `if` below with
-          #   test "${{ needs.bench.result }}" != "failure" && test "${{ needs.bench.result }}" != "cancelled"
-          # next to the lint and test checks.
-          if [ "${{ needs.bench.result }}" = "failure" ]; then
+          # The benchmark gate is warn-only while BENCH_GATE_BLOCKING is "0" at
+          # the top of this file: its verdict is reported, never enforced. Set
+          # that constant to "1" — that one line — to make this job fail on it;
+          # the check below already reads the gate's own exit status, so nothing
+          # else has to change. The precondition and the evidence are in the
+          # header of scripts/bench-gate.sh (#48).
+          if [ "${{ needs.bench.outputs.gate }}" = "fail" ]; then
+            if [ "${BENCH_GATE_BLOCKING}" = "1" ]; then
+              echo "::error title=bench gate::benchmark gate failed and BENCH_GATE_BLOCKING=1"
+              exit 1
+            fi
             echo "::warning title=bench gate::benchmark regression reported (warn-only, not blocking)"
           fi

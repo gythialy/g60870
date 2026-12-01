@@ -159,15 +159,16 @@ done <<'TABLE'
 # machines. iec, ft12 and transport/serial sit below the target today and their
 # rows carry the measured floor so the gate blocks a regression without
 # blocking the merge. Raise a row as tests land; never lower one.
-iec|75|
-link|80|no test files: a contract package (Conn, enums, sentinel errors, two Stats helpers). Add link tests, then delete this row and let the 80% apply
+iec|80|
+link|80|
 apci|90|
-ft12|80|
+ft12|90|
 station|90|
 profile|80|
 capture|80|
 redundancy|80|
-transport/serial|65|
+transport/serial|80|
+transport/tcp|80|
 TABLE
 
 if [ -s "$merged" ] && [ "$(wc -l <"$merged")" -gt 1 ]; then

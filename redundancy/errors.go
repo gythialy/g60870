@@ -24,4 +24,7 @@ var (
 	ErrPlaneDown = errors.New("redundancy: plane is down")
 	// ErrInitFailed reports a failed initialisation hook after a switchover.
 	ErrInitFailed = errors.New("redundancy: initialisation after switchover failed")
+	// ErrStopFailed reports a failed Policy.Stop on a demoted plane. The
+	// switchover already succeeded and the group stays active.
+	ErrStopFailed = errors.New("redundancy: stopping the demoted plane failed")
 )
