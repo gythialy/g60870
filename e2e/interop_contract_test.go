@@ -41,8 +41,9 @@ const (
 // alone, in the layout both peer stacks send: COT 2 (cause and originator), CA 2,
 // IOA 3, CA 1.
 //
-// The P_ME_* bodies carry the value first and the qualifier last (§7.3.5), which
-// is what lib60870 and go-iecp5 both write (issue #90).
+// The parameter types 110-113 are not in the set: their information object is an
+// address, then the value and QPM/QPA (issue #89), so they keep the address the
+// rest of this file drops.
 var valueOnlyASDUs = []struct {
 	name string
 	typ  iec.TypeID
@@ -56,10 +57,6 @@ var valueOnlyASDUs = []struct {
 	{"C_RP_NA_1", iec.CRPNA1, "69 01 06 00 01 00 01"},
 	{"C_CD_NA_1", iec.CCDNA1, "6a 01 06 00 01 00 f4 01"},
 	{"C_TS_TA_1", iec.CTSTA1, "6b 01 06 00 01 00 07 00 8c 3c 1e 09 9e 07 1a"},
-	{"P_ME_NA_1", iec.PMENA1, "6e 01 06 00 01 00 18 fc 01"},
-	{"P_ME_NB_1", iec.PMENB1, "6f 01 06 00 01 00 2b 02 02"},
-	{"P_ME_NC_1", iec.PMENC1, "70 01 06 00 01 00 00 00 48 41 03"},
-	{"P_AC_NA_1", iec.PACNA1, "71 01 06 00 01 00 02"},
 }
 
 func mustFrame(t *testing.T, s string) []byte {
