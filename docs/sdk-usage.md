@@ -1,7 +1,5 @@
 # SDK usage (g60870)
 
-**English** | [简体中文](sdk-usage.zh-CN.md)
-
 The `sdk` package is Tier 1: it composes the lower-level packages into ready-to-use
 masters and outstations. It adds no new behaviour; every option has an escape hatch
 to the underlying package.

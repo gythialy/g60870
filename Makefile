@@ -7,7 +7,7 @@ BENCH_BASELINE ?= scripts/bench-baseline.txt
 EXAMPLES ?= ./examples/104-pair ./examples/101-pair ./examples/redundancy ./examples/capture ./examples/sdk-master ./examples/sdk-outstation ./examples/extension-frame
 COMMANDS ?= ./cmd/iec104 ./cmd/replay
 
-.PHONY: all build test test-race vet lint cover-gate bench bench-gate fuzz examples docs interop clean
+.PHONY: all build test test-race vet lint cover-gate bench bench-gate fuzz examples docs site serve-docs assets interop clean
 
 all: build test
 
@@ -56,6 +56,21 @@ examples:
 
 docs:
 	@echo "https://pkg.go.dev/$$($(GO) list -m)"
+
+# The documentation site. `pip install -r requirements-docs.txt` first (or point
+# MKDOCS at a virtualenv's binary); a warning fails the build, as it does in CI.
+MKDOCS ?= mkdocs
+site:
+	$(MKDOCS) build --strict
+
+serve-docs:
+	$(MKDOCS) serve
+
+# Regenerate the repository artwork from tools/banner. Needs rsvg-convert.
+assets:
+	rsvg-convert -w 2560 -h 1280 tools/banner/banner.svg -o .github/assets/banner.png
+	rsvg-convert -w 1280 -h 640 tools/banner/social-preview.svg -o .github/assets/social-preview.png
+	rsvg-convert -w 512 -h 512 docs/assets/mark.svg -o .github/assets/icon.png
 
 clean:
 	$(GO) clean ./...

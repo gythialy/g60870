@@ -31,3 +31,6 @@ coverage.html
 104-pair
 .debug.log
 .alma-snapshots
+
+# Documentation site build output
+/site/

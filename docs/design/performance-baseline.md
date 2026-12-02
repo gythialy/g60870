@@ -157,7 +157,7 @@ already rejects the object pool that would hide it.
   `.github/workflows/ci.yaml`: the benchmark job's verdict already reaches the
   aggregate `ci` job, so flipping that one value is the whole change. The
   evidence for keeping it at `0` and the precondition for flipping it are in the
-  header of [`scripts/bench-gate.sh`](../../scripts/bench-gate.sh) (#48).
+  header of [`scripts/bench-gate.sh`](https://github.com/gythialy/g60870/blob/main/scripts/bench-gate.sh) (#48).
 - The gate measures with `-benchtime=100x -count=10 -benchmem` after a discarded
   warm-up run, drops the first sample of every benchmark, and takes medians
   (never a single sample). The protocol is recorded in the baseline header and a
