@@ -145,3 +145,30 @@ func TestCounterGroupSelection(t *testing.T) {
 		t.Fatalf("group 2 counts = %v, want [22]", got)
 	}
 }
+
+// TestCounterAnswerIgnoresSpontaneous pins the filter: a counter interrogation
+// collects its own exchange, not everything of the counter shape that happens to
+// arrive while it runs (issue #93).
+func TestCounterAnswerIgnoresSpontaneous(t *testing.T) {
+	cases := []struct {
+		name string
+		a    *iec.ASDU
+		want bool
+	}{
+		{"confirmation", &iec.ASDU{Type: iec.CCINA1, Cause: iec.Cause{Reason: iec.COTActivationConfirm}}, true},
+		{"termination", &iec.ASDU{Type: iec.CCINA1, Cause: iec.Cause{Reason: iec.COTActivationTerminated}}, true},
+		{"refusal", &iec.ASDU{Type: iec.CCINA1, Cause: iec.Cause{Reason: iec.COTUnknownObjectAddress}}, true},
+		{"answer", &iec.ASDU{Type: iec.MITNA1, Cause: iec.Cause{Reason: iec.COTRequestCounter}}, true},
+		{"group answer", &iec.ASDU{Type: iec.MITNA1, Cause: iec.Cause{Reason: iec.COTRequestCounter + 3}}, true},
+		{"spontaneous", &iec.ASDU{Type: iec.MITNA1, Cause: iec.Cause{Reason: iec.COTSpontaneous}}, false},
+		{"periodic", &iec.ASDU{Type: iec.MITNA1, Cause: iec.Cause{Reason: iec.COTPeriodic}}, false},
+		{"monitor type", &iec.ASDU{Type: iec.MSPNA1, Cause: iec.Cause{Reason: iec.COTInterrogatedStation}}, false},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			if got := isCounterAnswer(c.a); got != c.want {
+				t.Fatalf("isCounterAnswer = %v, want %v", got, c.want)
+			}
+		})
+	}
+}
