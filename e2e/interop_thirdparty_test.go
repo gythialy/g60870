@@ -252,8 +252,22 @@ func TestThirdPartyParameterKeepsItsBodyOrder(t *testing.T) {
 	if !ok {
 		t.Fatalf("decoded %T, want *iec.Parameter", got.Objects[0])
 	}
+	if param.IOA != 7 {
+		t.Fatalf("decoded IOA %d, want 7: a parameter is addressed", param.IOA)
+	}
 	if param.N != -1000 || param.Qual != byte(asdu.QualifierOfParameterMV{Category: asdu.QPMThreshold}.Value()) {
 		t.Fatalf("decoded N=%d qual=%d, want -1000/1: the value and the qualifier are swapped",
 			param.N, param.Qual)
+	}
+
+	// The other direction: the peer reads the parameter back, so our encoder has
+	// to put the address in front of the value for the peer's reader to find it.
+	if err := cli.ReadCmd(asdu.CauseOfTransmission{Cause: asdu.Request}, 1, 7); err != nil {
+		t.Fatalf("read: %v", err)
+	}
+	answer := h.waitFor(t, asdu.P_ME_NA_1, 5*time.Second)
+	info := answer.GetParameterNormal()
+	if info.Ioa != 7 || info.Value != -1000 || info.Qpm.Category != asdu.QPMThreshold {
+		t.Fatalf("the peer read %+v, want IOA 7, -1000, threshold", info)
 	}
 }

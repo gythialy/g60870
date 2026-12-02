@@ -53,11 +53,12 @@ func loadFrames(t *testing.T) [][]byte {
 }
 
 // addrlessType reports whether the information object of t is the element alone.
-// C_RD_NA_1 is not one of them: its address names the object to read.
+// C_RD_NA_1 is not one of them (its address names the object to read), and
+// neither are the parameter types 110-113 (issue #89).
 func addrlessType(t thirdparty.TypeID) bool {
 	switch iec.TypeID(t) {
 	case iec.MEINA1, iec.CICNA1, iec.CCINA1, iec.CCSNA1, iec.CTSNA1, iec.CRPNA1,
-		iec.CCDNA1, iec.CTSTA1, iec.PMENA1, iec.PMENB1, iec.PMENC1, iec.PACNA1:
+		iec.CCDNA1, iec.CTSTA1:
 		return true
 	}
 	return false

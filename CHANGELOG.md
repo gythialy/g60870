@@ -19,6 +19,9 @@ is in [`docs/design/performance-baseline.md`](docs/design/performance-baseline.m
 
 ### Fixed
 
+- `iec`: `P_ME_NA_1`/`NB`/`NC`/`P_AC_NA_1` keep their information object address
+  (issue #89). They were swept into the addrless set with the system types, which
+  left a station unable to tell one parameter from another.
 - `iec`: the parameter types `P_ME_NA_1`/`NB`/`NC` carry the value first and the
   qualifier of parameter last (§7.3.5). The library wrote and read the qualifier
   first, so a lib60870 or go-iecp5 peer saw the value and the qualifier exchanged

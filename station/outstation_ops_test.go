@@ -108,3 +108,27 @@ func TestOutstationRunStopsWithContext(t *testing.T) {
 		t.Fatal("expected the context error")
 	}
 }
+
+// TestLoopbackParameterKeepsItsAddress asserts a parameter survives the wire,
+// which is what tells the station which parameter to write: the information
+// object of 110-113 is an address, the value and QPM/QPA (issue #89).
+func TestLoopbackParameterKeepsItsAddress(t *testing.T) {
+	m, _ := newLoop(t)
+	ctx := t.Context()
+
+	if err := m.SetParameter(ctx, 1000, iec.ParameterValue{Kind: iec.KindFloat, F: 12.5, Qual: 3}); err != nil {
+		t.Fatalf("set: %v", err)
+	}
+	answer, err := m.ReadParameter(ctx, 1000)
+	if err != nil {
+		t.Fatalf("read back: %v", err)
+	}
+	p, ok := answer.Objects[0].(*iec.Parameter)
+	if !ok || p.IOA != 1000 || p.F != 12.5 || p.Qual != 3 {
+		t.Fatalf("read %+v, want IOA 1000, 12.5, qual 3", answer.Objects[0])
+	}
+
+	if err := m.ActivateParameter(ctx, 1000, 2); err != nil {
+		t.Fatalf("activate: %v", err)
+	}
+}

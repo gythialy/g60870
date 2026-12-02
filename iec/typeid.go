@@ -155,16 +155,16 @@ func (t TypeID) Category() Category {
 func (t TypeID) IsCommand() bool { return t >= 45 && t <= 69 }
 
 // addrless reports whether the information object of t is the element alone.
-// These system and parameter types define no information object address, so a
-// conforming peer sends the qualifier or value straight after the ASDU header.
-// Such an ASDU carries exactly one object and never a sequence.
+// These system types define no information object address, so a conforming peer
+// sends the qualifier or value straight after the ASDU header. Such an ASDU
+// carries exactly one object and never a sequence.
 //
-// C_RD_NA_1 is not one of them: it has no element, but its address names the
-// object to read.
+// Two neighbours are not in the set: C_RD_NA_1 has no element but its address
+// names the object to read, and the parameter types 110-113 carry an address in
+// front of the value and QPM/QPA (issue #89).
 func (t TypeID) addrless() bool {
 	switch t {
-	case MEINA1, CICNA1, CCINA1, CCSNA1, CTSNA1, CRPNA1, CCDNA1, CTSTA1,
-		PMENA1, PMENB1, PMENC1, PACNA1:
+	case MEINA1, CICNA1, CCINA1, CCSNA1, CTSNA1, CRPNA1, CCDNA1, CTSTA1:
 		return true
 	}
 	return false
@@ -175,14 +175,10 @@ func (t TypeID) addrless() bool {
 // send, and -1 marks a type addrless does not cover.
 func addrlessElement(t TypeID) int {
 	switch t {
-	case MEINA1, CICNA1, CCINA1, CRPNA1, PACNA1:
+	case MEINA1, CICNA1, CCINA1, CRPNA1:
 		return 1
 	case CTSNA1, CCDNA1:
 		return 2
-	case PMENA1, PMENB1:
-		return 3
-	case PMENC1:
-		return 5
 	case CCSNA1:
 		return 7
 	case CTSTA1:

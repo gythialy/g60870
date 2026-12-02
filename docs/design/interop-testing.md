@@ -27,11 +27,12 @@ so the link tests can replay them without importing test-only symbols.
 
 ## The peers disagree about the system address
 
-A system or parameter information object is the element alone — `C_IC_NA_1` is a
-QOI, `M_EI_NA_1` is a COI — and IEC 60870-5-101 defines no information object
-address for it. lib60870 follows that; go-iecp5 (and the reference Go codec used
-by `interop_test.go`) writes an address for every type and its decoder rejects a
-frame without one.
+A system information object is the element alone — `C_IC_NA_1` is a QOI,
+`M_EI_NA_1` is a COI — and IEC 60870-5-101 defines no information object address
+for it. lib60870 follows that; go-iecp5 (and the reference Go codec used by
+`interop_test.go`) writes an address for every type and its decoder rejects a
+frame without one. The parameter types 110-113 are not affected: their address
+is part of the object in every implementation.
 
 So decoding accepts both forms, and encoding picks one: the standard form by
 default, the address-bearing form through `iec.EncodeOptions{SystemIOA: true}`.
@@ -52,13 +53,13 @@ These are recorded, not hidden:
    header and address match; the test logs the one-octet difference.
 3. **File transfer types 120–127.** The peer has no model for them; the test
    skips them and the local wire-vector + link tests cover them.
-4. **Addrless system and parameter types.** The peer writes an information
-   object address for every type. IEC 60870-5-101 defines none for `M_EI_NA_1`,
-   `C_IC_NA_1`, `C_CI_NA_1`, `C_CS_NA_1`, `C_TS_NA_1`, `C_RP_NA_1`,
-   `C_CD_NA_1`, `C_TS_TA_1`, `P_ME_NA_1`/`NB`/`NC` and `P_AC_NA_1`, so the test
-   skips them; `iec` covers both the standard and the address-bearing form
-   (`TestAddrlessVectorsAcceptAddressBearingForm`). `C_RD_NA_1` keeps its
-   address, which names the object to read.
+4. **Addrless system types.** The peer writes an information object address for
+   every type. IEC 60870-5-101 defines none for `M_EI_NA_1`, `C_IC_NA_1`,
+   `C_CI_NA_1`, `C_CS_NA_1`, `C_TS_NA_1`, `C_RP_NA_1`, `C_CD_NA_1` and
+   `C_TS_TA_1`, so the test skips them; `iec` covers both the standard and the
+   address-bearing form (`TestAddrlessVectorsAcceptAddressBearingForm`).
+   `C_RD_NA_1` and the parameter types 110-113 keep their address: it names the
+   object (issue #89).
 
 ## Running
 
