@@ -41,9 +41,8 @@ const (
 // alone, in the layout both peer stacks send: COT 2 (cause and originator), CA 2,
 // IOA 3, CA 1.
 //
-// The P_ME_* bodies follow this library's order (qualifier, then value). The
-// standard and go-iecp5 put the value first; that is a separate defect, and these
-// frames are here for the address, not the body.
+// The P_ME_* bodies carry the value first and the qualifier last (§7.3.5), which
+// is what lib60870 and go-iecp5 both write (issue #90).
 var valueOnlyASDUs = []struct {
 	name string
 	typ  iec.TypeID
@@ -57,9 +56,9 @@ var valueOnlyASDUs = []struct {
 	{"C_RP_NA_1", iec.CRPNA1, "69 01 06 00 01 00 01"},
 	{"C_CD_NA_1", iec.CCDNA1, "6a 01 06 00 01 00 f4 01"},
 	{"C_TS_TA_1", iec.CTSTA1, "6b 01 06 00 01 00 07 00 8c 3c 1e 09 9e 07 1a"},
-	{"P_ME_NA_1", iec.PMENA1, "6e 01 06 00 01 00 01 18 fc"},
-	{"P_ME_NB_1", iec.PMENB1, "6f 01 06 00 01 00 02 2b 02"},
-	{"P_ME_NC_1", iec.PMENC1, "70 01 06 00 01 00 03 00 00 48 41"},
+	{"P_ME_NA_1", iec.PMENA1, "6e 01 06 00 01 00 18 fc 01"},
+	{"P_ME_NB_1", iec.PMENB1, "6f 01 06 00 01 00 2b 02 02"},
+	{"P_ME_NC_1", iec.PMENC1, "70 01 06 00 01 00 00 00 48 41 03"},
 	{"P_AC_NA_1", iec.PACNA1, "71 01 06 00 01 00 02"},
 }
 
@@ -200,9 +199,39 @@ func (l *asduLog) next(t *testing.T, d time.Duration) *iec.ASDU {
 	}
 }
 
+// nextOf waits for the next decoded ASDU of type want, dropping the rest.
+func (l *asduLog) nextOf(t *testing.T, want iec.TypeID, d time.Duration) *iec.ASDU {
+	t.Helper()
+	deadline := time.Now().Add(d)
+	for time.Now().Before(deadline) {
+		select {
+		case a := <-l.ch:
+			if a.Type == want {
+				return a
+			}
+		case <-time.After(time.Until(deadline)):
+		}
+	}
+	t.Fatalf("no %s was decoded", want)
+	return nil
+}
+
 // observedOutstation starts a controlled station that records every ASDU it
 // decodes, and returns a raw connection to it.
 func observedOutstation(ctx context.Context, t *testing.T) (net.Conn, *asduLog) {
+	t.Helper()
+	addr, log := observedOutstationAt(ctx, t, iec.EncodeOptions{})
+	raw, err := net.DialTimeout("tcp", addr, 2*time.Second)
+	if err != nil {
+		t.Fatalf("dial: %v", err)
+	}
+	t.Cleanup(func() { _ = raw.Close() })
+	return raw, log
+}
+
+// observedOutstationAt is observedOutstation without the dial: the third-party
+// tests hand the address to a stack that opens its own connection.
+func observedOutstationAt(ctx context.Context, t *testing.T, encode iec.EncodeOptions) (string, *asduLog) {
 	t.Helper()
 	log := &asduLog{ch: make(chan *iec.ASDU, 64)}
 	ln, err := apci.Listen(ctx, "127.0.0.1:0", apci.Options{}, func(c *apci.Conn) {
@@ -211,6 +240,7 @@ func observedOutstation(ctx context.Context, t *testing.T) (net.Conn, *asduLog) 
 			o, err := station.NewOutstation(c, station.OutstationOptions{
 				CA:     1,
 				Fields: profile.DL5104.Fields(),
+				Encode: encode,
 				OnASDU: log.add,
 			})
 			if err != nil {
@@ -231,7 +261,7 @@ func observedOutstation(ctx context.Context, t *testing.T) (net.Conn, *asduLog) 
 		t.Fatalf("listen: %v", err)
 	}
 	t.Cleanup(func() { _ = ln.Close() })
-	return dialRaw(t, ln), log
+	return ln.Addr().String(), log
 }
 
 // Interop: a controlled station answers STARTDT, it never starts it. Sending
