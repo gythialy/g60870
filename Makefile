@@ -7,7 +7,7 @@ BENCH_BASELINE ?= scripts/bench-baseline.txt
 EXAMPLES ?= ./examples/104-pair ./examples/101-pair ./examples/redundancy ./examples/capture ./examples/sdk-master ./examples/sdk-outstation ./examples/extension-frame
 COMMANDS ?= ./cmd/iec104 ./cmd/replay
 
-.PHONY: all build test test-race vet lint cover-gate bench bench-gate fuzz examples docs clean
+.PHONY: all build test test-race vet lint cover-gate bench bench-gate fuzz examples docs interop clean
 
 all: build test
 
@@ -20,6 +20,12 @@ test:
 test-race:
 	$(GO) test -race -covermode=atomic -coverprofile=$(COVER) ./...
 	@$(GO) tool cover -func=$(COVER) | tail -1
+
+# Cross-stack contract checks in e2e: a controlled station that starts STARTDT
+# itself, and system ASDUs whose information object carries no address. Both
+# fail until #84 and #85 are fixed, so they stay behind the interop tag.
+interop:
+	$(GO) test -tags interop ./e2e -run Interop
 
 vet:
 	$(GO) vet ./...
