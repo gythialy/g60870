@@ -322,6 +322,10 @@ are 15 bits, modulo 32768, and reset to zero on every new TCP connection.
 
 - A fresh connection is **STOPDT**. Only U frames may be exchanged until STARTDT is
   confirmed; `Send` returns `ErrStopped` without touching the socket.
+- STARTDT is the controlling station's to send (§5.5). A link built for a controlled
+  station is **passive** (`Options.Passive`, or `SetPassive`, which
+  `station.NewOutstation` calls): it never sends act, `Start` returns once the
+  transport is up, and data transfer begins on the master's act.
 - `t1` runs while unacknowledged I frames or a TESTFR exist; expiry closes the link.
 - `t2` runs while received I frames are unconfirmed; expiry (or reaching `w`) sends an
   S frame.

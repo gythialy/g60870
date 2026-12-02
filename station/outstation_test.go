@@ -29,6 +29,43 @@ func started(t *testing.T, opts OutstationOptions) (*Outstation, *fakeConn, *Sto
 	return o, conn, o.Store()
 }
 
+// TestOutstationDeclaresItselfPassive covers issue #84 from the station side:
+// the controlled station tells a link that can wait for STARTDT that it is the
+// controlled side, so the link never sends an act of its own.
+func TestOutstationDeclaresItselfPassive(t *testing.T) {
+	conn := newFakeConn()
+	if _, err := NewOutstation(conn, OutstationOptions{CA: 1}); err != nil {
+		t.Fatalf("outstation: %v", err)
+	}
+	if !conn.passive() {
+		t.Fatal("NewOutstation did not mark the link passive")
+	}
+}
+
+// TestInitialisationWaitsForDataTransfer covers the other half: on a link that
+// is up but not transferring, M_EI_NA_1 follows the transfer event rather than
+// Start, because the link refuses I frames until the master's act.
+func TestInitialisationWaitsForDataTransfer(t *testing.T) {
+	conn := newPassiveConn()
+	o, err := NewOutstation(conn, OutstationOptions{CA: 1})
+	if err != nil {
+		t.Fatalf("outstation: %v", err)
+	}
+	ctx, cancel := context.WithCancel(t.Context())
+	t.Cleanup(cancel)
+	t.Cleanup(func() { _ = o.Close() })
+	if err := o.Start(ctx); err != nil {
+		t.Fatalf("start: %v", err)
+	}
+
+	conn.expectQuiet(t)
+	conn.setState(link.StateTransfer)
+	conn.recv <- link.Event{Kind: link.EventTransferStarted}
+	if a := conn.next(t, fields()); a.Type != iec.MEINA1 {
+		t.Fatalf("first frame %s, want M_EI_NA_1", a.Type)
+	}
+}
+
 func TestOutstationSendsEndOfInitOnStart(t *testing.T) {
 	_, conn, _ := started(t, OutstationOptions{CA: 3})
 	a := conn.next(t, fields())

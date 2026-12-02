@@ -16,15 +16,50 @@ const testTimeout = 2 * time.Second
 // fakeConn is an in-process link.Conn: it records what the station sends and
 // hands out whatever the test pushes into Recv.
 type fakeConn struct {
-	mu       sync.Mutex
-	startErr error
-	closed   bool
-	state    link.State
-	stats    link.Stats
-	sent     [][]byte
-	opts     []link.SendOptions
-	sentCh   chan []byte
-	recv     chan link.Event
+	mu         sync.Mutex
+	startErr   error
+	closed     bool
+	passiveSet bool
+	state      link.State
+	stats      link.Stats
+	sent       [][]byte
+	opts       []link.SendOptions
+	sentCh     chan []byte
+	recv       chan link.Event
+}
+
+// SetPassive records that the station declared itself the controlled side.
+func (f *fakeConn) SetPassive() {
+	f.mu.Lock()
+	f.passiveSet = true
+	f.mu.Unlock()
+}
+
+// passive reports whether SetPassive was called.
+func (f *fakeConn) passive() bool {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.passiveSet
+}
+
+// passiveConn is a fakeConn whose Start leaves the link up but not
+// transferring, the way a passive 104 link does.
+type passiveConn struct{ *fakeConn }
+
+func newPassiveConn() *passiveConn {
+	f := newFakeConn()
+	f.state = link.StateLinkUp
+	return &passiveConn{fakeConn: f}
+}
+
+func (p *passiveConn) Start(context.Context) error { return nil }
+
+// setState moves the fake link the way a real one does: the state changes
+// before the event is published.
+func (f *fakeConn) setState(s link.State) {
+	f.mu.Lock()
+	f.state = s
+	f.mu.Unlock()
 }
 
 func newFakeConn() *fakeConn {

@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"net"
 	"runtime"
 	"testing"
 	"time"
@@ -490,6 +491,63 @@ func TestResponderRoleAcceptsStartDT(t *testing.T) {
 	if got := c.State(); got != link.StateTransfer {
 		t.Fatalf("state %v, want transfer", got)
 	}
+	if err := c.Send(t.Context(), interrogationASDU, link.SendOptions{}); err != nil {
+		t.Fatalf("send: %v", err)
+	}
+	if f := p.next(); f.Format != FormatI {
+		t.Fatalf("want I frame, got %v", f)
+	}
+	finish(t, c, p, before)
+}
+
+// TestPassiveSessionWaitsForStartDTAct covers issue #84: the controlled station
+// never sends STARTDT act and does not wait for a confirmation. The first frame
+// on the wire is the con to the master's act.
+func TestPassiveSessionWaitsForStartDTAct(t *testing.T) {
+	t.Run("option", func(t *testing.T) { checkPassiveStart(t, true, false) })
+	t.Run("setter", func(t *testing.T) { checkPassiveStart(t, false, true) })
+}
+
+// checkPassiveStart builds a passive session, by option or by the setter, and
+// asserts Start returns without writing anything: the first frame on the wire
+// is the con to the peer's act.
+func checkPassiveStart(t *testing.T, byOption, bySetter bool) {
+	t.Helper()
+	before := runtime.NumGoroutine()
+	opts := testOptions()
+	opts.Passive = byOption
+	opts.Clock = newFakeClock()
+	mine, theirs := net.Pipe()
+	c, err := NewConn(mine, opts)
+	if err != nil {
+		t.Fatalf("new conn: %v", err)
+	}
+	p := newPeer(t, theirs)
+	t.Cleanup(func() {
+		_ = c.Close()
+		p.close()
+	})
+	if bySetter {
+		c.SetPassive()
+	}
+	waitEvent(t, c.Recv(), link.EventLinkUp)
+
+	done := make(chan error, 1)
+	go func() { done <- c.Start(t.Context()) }()
+	select {
+	case err := <-done:
+		if err != nil {
+			t.Fatalf("start: %v", err)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("Start did not return without a STARTDT confirmation")
+	}
+
+	p.send(UFrame(StartDTAct))
+	if f := p.next(); f.U != StartDTCon {
+		t.Fatalf("first frame %v, want STARTDT con", f)
+	}
+	waitEvent(t, c.Recv(), link.EventTransferStarted)
 	if err := c.Send(t.Context(), interrogationASDU, link.SendOptions{}); err != nil {
 		t.Fatalf("send: %v", err)
 	}

@@ -3,6 +3,8 @@ package redundancy
 import (
 	"context"
 	"fmt"
+
+	"github.com/gythialy/g60870/link"
 )
 
 // This file holds the switch criteria (L1-L4) and the switchover sequence.
@@ -218,7 +220,10 @@ func (g *Group) ensureUp(ctx context.Context, p *plane) error {
 	g.mu.Lock()
 	fresh := p.up && !p.broken && !p.stopped
 	g.mu.Unlock()
-	if fresh {
+	// A link is up before it transfers data: a passive 104 peer waits for this
+	// side's STARTDT act, and until then the plane refuses I frames. Start is a
+	// no-op once the plane is transferring, so ask rather than assume (issue #84).
+	if fresh && p.Conn.State() == link.StateTransfer {
 		return nil
 	}
 	if err := p.Conn.Start(ctx); err != nil {
