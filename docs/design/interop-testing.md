@@ -37,6 +37,13 @@ These are recorded, not hidden:
    header and address match; the test logs the one-octet difference.
 3. **File transfer types 120–127.** The peer has no model for them; the test
    skips them and the local wire-vector + link tests cover them.
+4. **Addrless system and parameter types.** The peer writes an information
+   object address for every type. IEC 60870-5-101 defines none for `M_EI_NA_1`,
+   `C_IC_NA_1`, `C_CI_NA_1`, `C_CS_NA_1`, `C_TS_NA_1`, `C_RP_NA_1`,
+   `C_CD_NA_1`, `C_TS_TA_1`, `P_ME_NA_1`/`NB`/`NC` and `P_AC_NA_1`, so the test
+   skips them; `iec` covers both the standard and the address-bearing form
+   (`TestAddrlessVectorsAcceptAddressBearingForm`). `C_RD_NA_1` keeps its
+   address, which names the object to read.
 
 ## Running
 

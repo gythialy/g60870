@@ -3,6 +3,7 @@ package iec
 import (
 	"bytes"
 	"encoding/hex"
+	"errors"
 	"reflect"
 	"strings"
 	"testing"
@@ -32,7 +33,9 @@ type wireVector struct {
 }
 
 // wireVectors holds one frame per standard type, with the header CA 1, OA 0 and
-// no sequence. Every vector carries exactly one information object.
+// no sequence. Every vector carries exactly one information object, and the
+// system and parameter vectors are in the standard form: no information object
+// address between the header and the element.
 //
 // Two expectations look odd on purpose, because that is what the decoder
 // returns: the quality descriptor of a single or double point reads bit 0, the
@@ -133,32 +136,32 @@ var wireVectors = []wireVector{
 	{CBOTA1, COTActivation, "40 01 06 00 01 00 40 00 00 ff ff ff ff 8c 3c 1e 09 9e 07 1a",
 		&BitstringCommand{IOA: 64, Val: 0xffffffff, T: tag56()}},
 
-	{MEINA1, COTInitialized, "46 01 04 00 01 00 00 00 00 04",
+	{MEINA1, COTInitialized, "46 01 04 00 01 00 04",
 		&EndOfInit{Cause: 4}},
-	{CICNA1, COTActivation, "64 01 06 00 01 00 00 00 00 14",
+	{CICNA1, COTActivation, "64 01 06 00 01 00 14",
 		&Interrogation{QOI: 20}},
-	{CCINA1, COTActivation, "65 01 06 00 01 00 00 00 00 05",
+	{CCINA1, COTActivation, "65 01 06 00 01 00 05",
 		&CounterInterrogation{QCC: 5}},
 	{CRDNA1, COTRequest, "66 01 05 00 01 00 64 00 00",
 		&Read{IOA: 100}},
-	{CCSNA1, COTActivation, "67 01 06 00 01 00 00 00 00 8c 3c 1e 09 9e 07 1a",
+	{CCSNA1, COTActivation, "67 01 06 00 01 00 8c 3c 1e 09 9e 07 1a",
 		&ClockSync{T: *tag56()}},
-	{CTSNA1, COTActivation, "68 01 06 00 01 00 00 00 00 aa 55",
+	{CTSNA1, COTActivation, "68 01 06 00 01 00 aa 55",
 		&TestCommand{Pattern: 0x55aa}},
-	{CRPNA1, COTActivation, "69 01 06 00 01 00 00 00 00 01",
+	{CRPNA1, COTActivation, "69 01 06 00 01 00 01",
 		&ResetProcess{QRP: 1}},
-	{CCDNA1, COTActivation, "6a 01 06 00 01 00 00 00 00 f4 01",
+	{CCDNA1, COTActivation, "6a 01 06 00 01 00 f4 01",
 		&DelayAcquisition{Elapsed: 500}},
-	{CTSTA1, COTActivation, "6b 01 06 00 01 00 00 00 00 07 00 8c 3c 1e 09 9e 07 1a",
+	{CTSTA1, COTActivation, "6b 01 06 00 01 00 07 00 8c 3c 1e 09 9e 07 1a",
 		&TestWithTime{Seq: 7, T: *tag56()}},
-	{PMENA1, COTActivation, "6e 01 06 00 01 00 6e 00 00 01 18 fc",
-		&Parameter{IOA: 110, Kind: KindNormalized, N: -1000, Qual: 1}},
-	{PMENB1, COTActivation, "6f 01 06 00 01 00 6f 00 00 02 2b 02",
-		&Parameter{IOA: 111, Kind: KindScaled, S: 555, Qual: 2}},
-	{PMENC1, COTActivation, "70 01 06 00 01 00 70 00 00 03 00 00 48 41",
-		&Parameter{IOA: 112, Kind: KindFloat, F: 12.5, Qual: 3}},
-	{PACNA1, COTActivation, "71 01 06 00 01 00 71 00 00 02",
-		&ParameterActivation{IOA: 113, QPA: 2}},
+	{PMENA1, COTActivation, "6e 01 06 00 01 00 01 18 fc",
+		&Parameter{Kind: KindNormalized, N: -1000, Qual: 1}},
+	{PMENB1, COTActivation, "6f 01 06 00 01 00 02 2b 02",
+		&Parameter{Kind: KindScaled, S: 555, Qual: 2}},
+	{PMENC1, COTActivation, "70 01 06 00 01 00 03 00 00 48 41",
+		&Parameter{Kind: KindFloat, F: 12.5, Qual: 3}},
+	{PACNA1, COTActivation, "71 01 06 00 01 00 02",
+		&ParameterActivation{QPA: 2}},
 
 	{FFRNA1, COTSpontaneous, "78 01 03 00 01 00 78 00 00 01 01 02 03 80",
 		&FileReady{IOA: 120, NOF: 1, LOF: 0x030201, FRQ: 0x80}},
@@ -212,6 +215,108 @@ func TestWireVectors(t *testing.T) {
 				t.Fatalf("re-encode differs:\n got % x\nwant % x", again, wire)
 			}
 		})
+	}
+}
+
+// TestAddrlessVectorsAcceptAddressBearingForm covers the older form a peer may
+// still send: the same element, preceded by an information object address the
+// standard does not define. Decoding keeps the address it read, and re-encoding
+// returns the standard form.
+func TestAddrlessVectorsAcceptAddressBearingForm(t *testing.T) {
+	fl := IEC104Fields()
+	for _, v := range wireVectors {
+		if !v.Type.addrless() {
+			continue
+		}
+		t.Run(v.Type.String(), func(t *testing.T) {
+			std := unhex(t, v.Hex)
+			// Type, VSQ, COT, CA: IEC104Fields puts no OA in the header.
+			header := 2 + fl.COT + fl.CA
+			legacy := make([]byte, 0, len(std)+fl.IOA)
+			legacy = append(legacy, std[:header]...)
+			legacy = append(legacy, make([]byte, fl.IOA)...)
+			legacy = append(legacy, std[header:]...)
+
+			got, err := Decode(legacy, fl)
+			if err != nil {
+				t.Fatalf("decode: %v", err)
+			}
+			if len(got.Objects) != 1 {
+				t.Fatalf("%d objects, want 1", len(got.Objects))
+			}
+			if !reflect.DeepEqual(got.Objects[0], v.Obj) {
+				t.Fatalf("element differs:\n got %+v\nwant %+v", got.Objects[0], v.Obj)
+			}
+			again, err := got.AppendTo(make([]byte, 0, len(std)), fl)
+			if err != nil {
+				t.Fatalf("re-encode: %v", err)
+			}
+			if !bytes.Equal(again, std) {
+				t.Fatalf("re-encode is not the standard form:\n got % x\nwant % x", again, std)
+			}
+		})
+	}
+}
+
+// TestAddrlessElementLengths keeps addrlessElement in step with the codecs: the
+// decoder sizes the element to tell the two forms apart, so the encoder has to
+// produce exactly that many octets.
+func TestAddrlessElementLengths(t *testing.T) {
+	fl := IEC104Fields()
+	header := 2 + fl.COT + fl.CA
+	for _, v := range wireVectors {
+		if !v.Type.addrless() {
+			continue
+		}
+		a := &ASDU{Type: v.Type, Cause: Cause{Reason: v.Cause}, CA: 1, Objects: []Object{v.Obj}}
+		b, err := a.Encode(fl)
+		if err != nil {
+			t.Fatalf("%s: encode: %v", v.Type, err)
+		}
+		if got, want := len(b)-header, addrlessElement(v.Type); got != want {
+			t.Errorf("%s: element is %d octets, addrlessElement says %d", v.Type, got, want)
+		}
+	}
+}
+
+// TestAddrlessShapeIsEnforced pins the shape rule on both sides: one object,
+// no sequence.
+func TestAddrlessShapeIsEnforced(t *testing.T) {
+	fl := IEC104Fields()
+	obj := &Interrogation{QOI: 20}
+	cases := []struct {
+		name string
+		a    *ASDU
+	}{
+		{"sequence", &ASDU{Type: CICNA1, Cause: Cause{Reason: COTActivation}, CA: 1, SQ: true,
+			Objects: []Object{obj}}},
+		{"two objects", &ASDU{Type: CICNA1, Cause: Cause{Reason: COTActivation}, CA: 1,
+			Objects: []Object{obj, &Interrogation{IOA: 1, QOI: 20}}}},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			if _, err := c.a.Encode(fl); !errors.Is(err, ErrNotPermitted) {
+				t.Fatalf("encode: %v, want ErrNotPermitted", err)
+			}
+		})
+	}
+
+	if _, err := Decode(unhex(t, "64 02 06 00 01 00 14 14"), fl); !errors.Is(err, ErrNotPermitted) {
+		t.Fatalf("decode of n=2: %v, want ErrNotPermitted", err)
+	}
+}
+
+// TestAddrlessRejectsAWrongLength keeps a truncated or padded element from
+// being read as whichever form happens to fit.
+func TestAddrlessRejectsAWrongLength(t *testing.T) {
+	fl := IEC104Fields()
+	for _, hex := range []string{
+		"64 01 06 00 01 00",       // no QOI at all
+		"64 01 06 00 01 00 14 ff", // QOI plus a stray octet
+	} {
+		if _, err := Decode(unhex(t, hex), fl); err == nil {
+			t.Fatalf("%s: decoded, want a length error", hex)
+		}
 	}
 }
 

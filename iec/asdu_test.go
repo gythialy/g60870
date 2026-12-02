@@ -41,8 +41,8 @@ func TestHeaderRoundTrip(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	// 64 01 06 00 01 00 | 00 00 00 14
-	want := []byte{0x64, 0x01, 0x06, 0x00, 0x01, 0x00, 0x00, 0x00, 0x00, 0x14}
+	// 64 01 06 00 01 00 | 14: no information object address (issue #85).
+	want := []byte{0x64, 0x01, 0x06, 0x00, 0x01, 0x00, 0x14}
 	if !bytes.Equal(b, want) {
 		t.Fatalf("got % x, want % x", b, want)
 	}

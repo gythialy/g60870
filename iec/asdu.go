@@ -30,6 +30,9 @@ func (a *ASDU) AppendTo(dst []byte, fl FieldLengths) ([]byte, error) {
 	if a.Type.IsCommand() && (len(a.Objects) != 1 || a.SQ) {
 		return nil, fmt.Errorf("%w: command type %s needs exactly one object and no sequence", ErrNotPermitted, a.Type)
 	}
+	if a.Type.addrless() && (len(a.Objects) != 1 || a.SQ) {
+		return nil, fmt.Errorf("%w: type %s needs exactly one object and no sequence", ErrNotPermitted, a.Type)
+	}
 	if requiresTag(a.Type) {
 		for _, o := range a.Objects {
 			if TagOf(o) == nil {
@@ -69,11 +72,14 @@ func (a *ASDU) AppendTo(dst []byte, fl FieldLengths) ([]byte, error) {
 		e.U8(uint8(a.CA >> 8))
 	}
 
+	// An addrless type has no information object address on the wire: the
+	// element follows the header directly.
+	addrless := a.Type.addrless()
 	if a.SQ && n > 0 {
 		writeIOA(e, a.Objects[0].Addr(), fl.IOA)
 	}
 	for _, o := range a.Objects {
-		if !a.SQ {
+		if !a.SQ && !addrless {
 			writeIOA(e, o.Addr(), fl.IOA)
 		}
 		if err := encodeValue(e, a.Type, o); err != nil {
@@ -165,6 +171,28 @@ func DecodeArena(dst *ASDU, buf []Object, ar *Arena, b []byte, fl FieldLengths) 
 		if d.Err() == nil && fixedFileElement(t) && d.Remaining() > 0 {
 			return nil, &ProtocolError{Layer: "asdu", Fault: "bad length", Type: t,
 				Detail: fmt.Sprintf("%d octets left after the element", d.Remaining())}
+		}
+		objects = append(objects, o)
+	case t.addrless():
+		// The element stands alone, but a peer may still prepend an address
+		// (go-iecp5 writes IOA 0, lib60870 does not); the element length says
+		// which form this is.
+		if n != 1 {
+			return nil, fmt.Errorf("%w: type %s declares n=%d, want 1", ErrNotPermitted, t, n)
+		}
+		body := addrlessElement(t)
+		addr := uint32(0)
+		switch d.Remaining() {
+		case body:
+		case body + fl.IOA:
+			addr = readIOA(d, fl.IOA)
+		default:
+			return nil, &ProtocolError{Layer: "asdu", Fault: "bad length", Type: t,
+				Detail: fmt.Sprintf("%d octets after the header, want %d or %d", d.Remaining(), body, body+fl.IOA)}
+		}
+		o, err := decodeValue(d, t, addr, ar)
+		if err != nil {
+			return nil, err
 		}
 		objects = append(objects, o)
 	case sq:
