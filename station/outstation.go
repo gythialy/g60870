@@ -101,11 +101,21 @@ type Outstation struct {
 	frozen *frozenCounters
 }
 
+// passiveLink is implemented by a link that can wait for the controlling
+// station to start data transfer. IEC 60870-5-104 §5.5 makes STARTDT act the
+// controlling station's job, and a conforming master ignores an act it did not
+// ask for, so a controlled station must not send one (issue #84).
+type passiveLink interface{ SetPassive() }
+
 // NewOutstation wires a controlled station to a link. The point table starts
-// empty: call Add on Store before Start.
+// empty: call Add on Store before Start. A link that can wait for STARTDT is
+// told it is the controlled station here, so call NewOutstation before Start.
 func NewOutstation(l link.Conn, o OutstationOptions) (*Outstation, error) {
 	if l == nil {
 		return nil, errors.New("station: outstation needs a link")
+	}
+	if pl, ok := l.(passiveLink); ok {
+		pl.SetPassive()
 	}
 	if o.Profile == (profile.Profile{}) {
 		o.Profile = profile.IEC104
@@ -446,6 +456,13 @@ func (o *Outstation) enqueueChange(c Change) {
 
 // flush sends everything queued, most important first.
 func (o *Outstation) flush(ctx context.Context) {
+	// A link that is up but not yet transferring refuses I frames: a passive
+	// 104 link waits for the master's STARTDT act. Hold the queue until the
+	// transfer event instead of draining it into failed sends, which would
+	// lose M_EI_NA_1 and any change that happened before the act.
+	if o.link.State() != link.StateTransfer {
+		return
+	}
 	for {
 		f, ok := o.queue.Pop()
 		if !ok {

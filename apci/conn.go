@@ -51,6 +51,12 @@ type Options struct {
 	T2 time.Duration
 	// T3 is the idle period after which TESTFR act is sent.
 	T3 time.Duration
+	// Passive makes the session wait for the peer's STARTDT act instead of
+	// sending one: Start returns once the transport is up, and data transfer
+	// begins when the controlling station asks for it. A controlled station
+	// sets it (IEC 60870-5-104 §5.5, issue #84). A controlling station never
+	// does.
+	Passive bool
 	// Strict closes the link on a sequence gap or on an acknowledgement
 	// outside the window. When false the anomaly is logged and the session
 	// continues.
@@ -180,6 +186,7 @@ type Conn struct {
 
 	closeOnce sync.Once
 	st        atomic.Uint32
+	passive   atomic.Bool
 	errMu     sync.Mutex
 	err       error
 
@@ -230,14 +237,21 @@ func NewConn(tr io.ReadWriteCloser, opts Options) (*Conn, error) {
 	}
 	c.t1.clock, c.t2.clock, c.t3.clock = o.Clock, o.Clock, o.Clock
 	c.st.Store(uint32(link.StateLinkUp))
+	c.passive.Store(o.Passive)
 	go c.readLoop()
 	go c.writeLoop()
 	go c.run()
 	return c, nil
 }
 
+// SetPassive marks the session as the controlled station: it never sends
+// STARTDT act, and data transfer begins when the peer asks for it. Call it
+// before Start. station.NewOutstation does this for a link it is given.
+func (c *Conn) SetPassive() { c.passive.Store(true) }
+
 // Start asks the peer to begin data transfer (STARTDT act) and returns once the
-// request is confirmed. It is a no-op when the session is already transferring.
+// request is confirmed. It is a no-op when the session is already transferring
+// or when the session is passive: there the peer asks, not this side.
 func (c *Conn) Start(ctx context.Context) error {
 	if ctx == nil {
 		ctx = context.Background()
@@ -499,7 +513,9 @@ func (c *Conn) onCommand(cmd command) (stop bool, err error) {
 	case cmdClose:
 		return true, nil
 	case cmdStart:
-		if c.state == link.StateTransfer {
+		// A passive session never initiates: the peer's act starts the
+		// transfer, and Start only reports the transport as usable.
+		if c.state == link.StateTransfer || c.passive.Load() {
 			cmd.reply <- nil
 			return false, nil
 		}

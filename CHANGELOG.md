@@ -18,6 +18,16 @@ is in [`docs/design/performance-baseline.md`](docs/design/performance-baseline.m
   Encoding emits the standard form; decoding accepts both it and the
   address-bearing form go-iecp5 still writes. `C_RD_NA_1` keeps its address,
   which names the object to read (issue #85).
+- `apci`, `station`: a controlled station no longer sends STARTDT act. IEC
+  60870-5-104 §5.5 makes STARTDT the controlling station's job, and a conforming
+  master ignores an act it did not ask for, so the link went quiet and the master
+  timed out. `apci.Options.Passive` and `apci.Conn.SetPassive` mark a session as
+  the controlled side: `Start` returns once the transport is up and data transfer
+  begins on the master's act. `station.NewOutstation` declares it for a link that
+  supports it, `Outstation.flush` holds the queue until the link is transferring
+  instead of dropping `M_EI_NA_1` into `ErrStopped`, and `redundancy` starts a
+  plane before sending on it instead of assuming an up link is transferring
+  (issue #84).
 
 ## v0.2.0 — 2026-12-01
 

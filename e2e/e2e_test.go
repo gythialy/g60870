@@ -4,8 +4,11 @@
 package e2e
 
 import (
+	"bufio"
 	"bytes"
 	"context"
+	"io"
+	"net"
 	"strings"
 	"sync"
 	"testing"
@@ -150,6 +153,113 @@ func Test104EndToEnd(t *testing.T) {
 	text := trace.String()
 	if !strings.Contains(text, "C_IC_NA_1") && !strings.Contains(text, "M_SP_NA_1") {
 		t.Fatalf("trace did not record the session:\n%s", text)
+	}
+}
+
+// readAPDU reads one APCI frame: the length field counts the octets after it.
+func readAPDU(t *testing.T, r io.Reader) []byte {
+	t.Helper()
+	head := make([]byte, 2)
+	if _, err := io.ReadFull(r, head); err != nil {
+		t.Fatalf("read length: %v", err)
+	}
+	if head[0] != 0x68 {
+		t.Fatalf("start octet %#x", head[0])
+	}
+	rest := make([]byte, int(head[1]))
+	if _, err := io.ReadFull(r, rest); err != nil {
+		t.Fatalf("read %d octets: %v", len(rest), err)
+	}
+	return append(head, rest...)
+}
+
+// writeFrame writes one APCI frame.
+func writeFrame(t *testing.T, w io.Writer, f apci.Frame) {
+	t.Helper()
+	b, err := f.Encode()
+	if err != nil {
+		t.Fatalf("encode frame: %v", err)
+	}
+	if _, err := w.Write(b); err != nil {
+		t.Fatalf("write frame: %v", err)
+	}
+}
+
+// Test104PassiveOutstationStartsOnMasterAct covers issue #84 the way a
+// third-party master sees it: the outstation sends no STARTDT act, answers the
+// master's act with a con, and starts transferring on that act alone. A raw
+// socket is the master here, because a g60870 master answers with a con that
+// hides the bug.
+func Test104PassiveOutstationStartsOnMasterAct(t *testing.T) {
+	ctx, cancel := context.WithTimeout(t.Context(), 20*time.Second)
+	defer cancel()
+
+	ln, err := apci.Listen(ctx, "127.0.0.1:0", apci.Options{}, func(c *apci.Conn) {
+		go serve104(ctx, c)
+	})
+	if err != nil {
+		t.Fatalf("listen: %v", err)
+	}
+	defer func() { _ = ln.Close() }()
+
+	raw, err := net.Dial("tcp", ln.Addr().String())
+	if err != nil {
+		t.Fatalf("dial: %v", err)
+	}
+	defer func() { _ = raw.Close() }()
+	br := bufio.NewReader(raw)
+
+	// A conforming master ignores an act it did not ask for, so an outstation
+	// that sends one goes quiet from here on. Peek keeps the buffer intact for
+	// the frames that follow.
+	if err := raw.SetReadDeadline(time.Now().Add(300 * time.Millisecond)); err != nil {
+		t.Fatalf("deadline: %v", err)
+	}
+	if _, err := br.Peek(1); err == nil {
+		t.Fatal("outstation wrote before the master's STARTDT act")
+	}
+	if err := raw.SetReadDeadline(time.Now().Add(15 * time.Second)); err != nil {
+		t.Fatalf("deadline: %v", err)
+	}
+
+	writeFrame(t, raw, apci.UFrame(apci.StartDTAct))
+	if pdu := readAPDU(t, br); pdu[2] != byte(apci.StartDTCon) {
+		t.Fatalf("answer to the act is % x, want STARTDT con", pdu)
+	}
+	// M_EI_NA_1 must follow without a STARTDT con from this side.
+	if pdu := readAPDU(t, br); pdu[2]&0x01 != 0 || pdu[6] != byte(iec.MEINA1) {
+		t.Fatalf("frame after the con is % x, want M_EI_NA_1", pdu)
+	}
+
+	act := &iec.ASDU{
+		Type:    iec.CICNA1,
+		Cause:   iec.Cause{Reason: iec.COTActivation},
+		CA:      1,
+		Objects: []iec.Object{&iec.Interrogation{QOI: 20}},
+	}
+	body, err := act.Encode(profile.DL5104.Fields())
+	if err != nil {
+		t.Fatalf("encode interrogation: %v", err)
+	}
+	writeFrame(t, raw, apci.IFrame(0, 0, body))
+
+	terminated := false
+	for range 16 {
+		pdu := readAPDU(t, br)
+		if pdu[2]&0x01 != 0 { // S or U frame
+			continue
+		}
+		a, err := iec.Decode(pdu[6:], profile.DL5104.Fields())
+		if err != nil {
+			t.Fatalf("decode answer % x: %v", pdu, err)
+		}
+		if a.Type == iec.CICNA1 && a.Cause.Reason == iec.COTActivationTerminated {
+			terminated = true
+			break
+		}
+	}
+	if !terminated {
+		t.Fatal("interrogation was not terminated")
 	}
 }
 

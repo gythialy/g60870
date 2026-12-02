@@ -87,7 +87,9 @@ type Stats struct {
 // Conn is a duplex ASDU channel. Implementations are safe for concurrent use:
 // Send may be called from several goroutines, Recv has one consumer.
 type Conn interface {
-	// Start establishes the link: STARTDT for 104, link reset for 101.
+	// Start establishes the link: STARTDT for 104, link reset for 101. On a
+	// passive 104 link it returns once the transport is up; data transfer
+	// begins when the peer sends STARTDT act.
 	Start(ctx context.Context) error
 	// Send transmits one protocol data unit.
 	Send(ctx context.Context, pdu []byte, opts SendOptions) error
