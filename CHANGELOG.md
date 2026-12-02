@@ -6,6 +6,19 @@ section for the release that contains it. Design rationale for the behaviour bel
 in [`docs/design/architecture.md`](docs/design/architecture.md); measured performance
 is in [`docs/design/performance-baseline.md`](docs/design/performance-baseline.md).
 
+## Unreleased
+
+### Fixed
+
+- `iec`: the system and parameter types no longer carry an information object
+  address. `M_EI_NA_1`, `C_IC_NA_1`, `C_CI_NA_1`, `C_CS_NA_1`, `C_TS_NA_1`,
+  `C_RP_NA_1`, `C_CD_NA_1`, `C_TS_TA_1`, `P_ME_NA_1`/`NB`/`NC` and `P_AC_NA_1`
+  define no address, so an ASDU of those types was three octets too long and a
+  conforming peer's frame (lib60870's interrogation termination) was dropped.
+  Encoding emits the standard form; decoding accepts both it and the
+  address-bearing form go-iecp5 still writes. `C_RD_NA_1` keeps its address,
+  which names the object to read (issue #85).
+
 ## v0.2.0 — 2026-12-01
 
 Second release. Counter freeze and reset through C_CI_NA_1, refusals reported at the

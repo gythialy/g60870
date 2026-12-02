@@ -153,3 +153,40 @@ func (t TypeID) Category() Category {
 // IsCommand reports whether the type is a control-direction command, which may
 // carry exactly one information object and never a sequence.
 func (t TypeID) IsCommand() bool { return t >= 45 && t <= 69 }
+
+// addrless reports whether the information object of t is the element alone.
+// These system and parameter types define no information object address, so a
+// conforming peer sends the qualifier or value straight after the ASDU header.
+// Such an ASDU carries exactly one object and never a sequence.
+//
+// C_RD_NA_1 is not one of them: it has no element, but its address names the
+// object to read.
+func (t TypeID) addrless() bool {
+	switch t {
+	case MEINA1, CICNA1, CCINA1, CCSNA1, CTSNA1, CRPNA1, CCDNA1, CTSTA1,
+		PMENA1, PMENB1, PMENC1, PACNA1:
+		return true
+	}
+	return false
+}
+
+// addrlessElement is the element length of an addrless type, header excluded. It
+// separates the standard form from the address-bearing one a peer may still
+// send, and -1 marks a type addrless does not cover.
+func addrlessElement(t TypeID) int {
+	switch t {
+	case MEINA1, CICNA1, CCINA1, CRPNA1, PACNA1:
+		return 1
+	case CTSNA1, CCDNA1:
+		return 2
+	case PMENA1, PMENB1:
+		return 3
+	case PMENC1:
+		return 5
+	case CCSNA1:
+		return 7
+	case CTSTA1:
+		return 9
+	}
+	return -1
+}

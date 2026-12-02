@@ -12,6 +12,7 @@ import (
 
 	"github.com/gythialy/g60870/apci"
 	"github.com/gythialy/g60870/ft12"
+	"github.com/gythialy/g60870/iec"
 	"github.com/gythialy/g60870/link"
 	"github.com/gythialy/g60870/transport/serial"
 	thirdparty "github.com/otfabric/go-iec60870-5/asdu"
@@ -51,6 +52,17 @@ func loadFrames(t *testing.T) [][]byte {
 	return out
 }
 
+// addrlessType reports whether the information object of t is the element alone.
+// C_RD_NA_1 is not one of them: its address names the object to read.
+func addrlessType(t thirdparty.TypeID) bool {
+	switch iec.TypeID(t) {
+	case iec.MEINA1, iec.CICNA1, iec.CCINA1, iec.CCSNA1, iec.CTSNA1, iec.CRPNA1,
+		iec.CCDNA1, iec.CTSTA1, iec.PMENA1, iec.PMENB1, iec.PMENC1, iec.PACNA1:
+		return true
+	}
+	return false
+}
+
 // TestASDUInteropAllStandardFrames decodes every standard frame with an
 // independent IEC 60870-5 codec, then re-encodes it and requires the same
 // octets back. A divergence is a wire-format bug in one of the two codecs.
@@ -64,6 +76,11 @@ func TestASDUInteropAllStandardFrames(t *testing.T) {
 			// link-level tests instead.
 			if typ >= 120 && typ <= 127 {
 				t.Skip("reference codec has no file transfer model")
+			}
+			// The reference codec writes an information object address for
+			// every type; the standard ones carry none (issue #85).
+			if addrlessType(typ) {
+				t.Skip("reference codec always writes an information object address")
 			}
 			a, err := thirdparty.Decode(wire, thirdparty.IEC104)
 			if err != nil {
