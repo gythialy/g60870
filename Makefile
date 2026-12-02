@@ -21,11 +21,10 @@ test-race:
 	$(GO) test -race -covermode=atomic -coverprofile=$(COVER) ./...
 	@$(GO) tool cover -func=$(COVER) | tail -1
 
-# Cross-stack contract checks in e2e: a controlled station that starts STARTDT
-# itself, and system ASDUs whose information object carries no address. Both
-# fail until #84 and #85 are fixed, so they stay behind the interop tag.
+# The cross-stack contract checks on their own. They run in the default suite
+# too; this target is for reading them without the rest of e2e.
 interop:
-	$(GO) test -tags interop ./e2e -run Interop
+	$(GO) test ./e2e -run Interop -v
 
 vet:
 	$(GO) vet ./...

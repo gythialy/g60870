@@ -18,6 +18,7 @@ it publishes its own interop evidence against lib60870-C, j60870 and others.
 | `TestAPCIInteropWithThirdParty` | I, S and all six U functions, octet for octet. |
 | `TestFT12InteropWithThirdParty` | Single-character, fixed and variable FT 1.2 frames. |
 | `Test104AllFramesEndToEnd` | Every standard ASDU through a real 104 session; the peer receives the same octets. |
+| `TestInterop*` (`interop_contract_test.go`) | The frame layout and handshake a peer built elsewhere expects, with literal octets: a controlled station never sends STARTDT act; the types whose information object carries no address are read and written without one, in both the value-only form lib60870 uses and the address-bearing form go-iecp5 writes; `C_RD_NA_1` keeps its address. |
 | `Test101AllFramesEndToEnd` | Every standard ASDU through the PTY FT 1.2 line; the peer receives the same octets. |
 
 The frame list is generated from the same literals as `iec/vectors_test.go`.
