@@ -1,0 +1,6 @@
+{#-
+  Material ships the Simplified Chinese strings as `zh`; the site's locale is the
+  more precise `zh-CN`, so point the theme at the same table.
+-#}
+{% import "partials/languages/zh.html" as zh with context %}
+{% macro t(key) %}{{ zh.t(key) }}{% endmacro %}

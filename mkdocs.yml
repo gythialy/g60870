@@ -1,0 +1,98 @@
+site_name: g60870
+site_description: IEC 60870-5-101 and -104 in one Go library — controlling and controlled stations, dual-plane redundancy, non-blocking capture.
+site_url: https://gythialy.github.io/g60870/
+repo_url: https://github.com/gythialy/g60870
+repo_name: gythialy/g60870
+edit_uri: edit/main/docs/
+copyright: MIT licensed
+
+docs_dir: docs
+site_dir: site
+
+theme:
+  name: material
+  custom_dir: overrides
+  language: en
+  logo: assets/mark.svg
+  favicon: assets/favicon.svg
+  font: false
+  # The first entry has no media query on purpose: it is the default for every
+  # visitor, so someone whose OS states no preference still gets light, not the
+  # last scheme in the list.
+  palette:
+    - scheme: default
+      toggle:
+        icon: material/weather-night
+        name: Switch to dark mode
+    - media: "(prefers-color-scheme: dark)"
+      scheme: slate
+      toggle:
+        icon: material/weather-sunny
+        name: Switch to light mode
+  features:
+    - navigation.tracking
+    - navigation.sections
+    - content.code.copy
+    - search.suggest
+    - search.highlight
+
+extra_css:
+  - stylesheets/landing.css
+
+plugins:
+  - search
+  - i18n:
+      docs_structure: suffix
+      fallback_to_default: true
+      reconfigure_material: true
+      reconfigure_search: true
+      languages:
+        - locale: en
+          default: true
+          name: 🇺🇸 English
+          build: true
+        - locale: zh-CN
+          name: 🇨🇳 简体中文
+          build: true
+          nav_translations:
+            Home: 首页
+            "SDK guide": SDK 指南
+            Design: 设计
+            Architecture: 架构
+            "API and SDK": API 与 SDK
+            "Extension frames": 扩展帧
+            Interoperability: 互操作性
+            "Performance baseline": 性能基线
+            "Feature breakdown": 功能拆解
+            Development: 开发
+
+nav:
+  - Home: index.md
+  - SDK guide: sdk-usage.md
+  - Design:
+      - Architecture: design/architecture.md
+      - API and SDK: design/api-sdk.md
+      - Extension frames: design/extension-frames.md
+      - Interoperability: design/interop-testing.md
+      - Performance baseline: design/performance-baseline.md
+  - Feature breakdown: product/feature-breakdown.md
+  - Development: development.md
+
+markdown_extensions:
+  - admonition
+  - attr_list
+  - tables
+  - toc:
+      permalink: true
+  - pymdownx.details
+  - pymdownx.superfences
+  - pymdownx.highlight:
+      anchor_linenums: true
+  - pymdownx.inlinehilite
+  - pymdownx.snippets
+
+extra:
+  social:
+    - icon: fontawesome/brands/github
+      link: https://github.com/gythialy/g60870
+      name: g60870 on GitHub

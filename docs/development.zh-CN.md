@@ -1,7 +1,5 @@
 # 开发指南（g60870）
 
-[English](development.md) | **简体中文**
-
 ## 前置条件
 
 - Go 1.26（`go.mod` 已固定）。

@@ -377,7 +377,7 @@ IEC 60870-5-2 §6.1.2, read from bit 8 down to bit 1:
 
 > The mapping is verified, not assumed: every function code in both directions, with
 > the two flag bits set and clear, is frozen as a literal octet in
-> [`ft12/control_test.go`](../../ft12/control_test.go) (`TestCtrlGoldenPrimary`,
+> [`ft12/control_test.go`](https://github.com/gythialy/g60870/blob/main/ft12/control_test.go) (`TestCtrlGoldenPrimary`,
 > `TestCtrlGoldenSecondary`), and each case is round-tripped through both frame
 > formats. A transposed control field is the classic 101 interoperability bug; here it
 > fails a test rather than a commissioning.
@@ -693,11 +693,11 @@ that choice.
 - **Fuzz**: one target per parser, each seeded from literal frames written in the test
   rather than from the vector corpus, because a seed has to be a well-formed or
   deliberately malformed byte string and not an ASDU:
-  `FuzzDecode` in [`iec/fuzz_test.go`](../../iec/fuzz_test.go) (ASDUs; a frame it accepts
+  `FuzzDecode` in [`iec/fuzz_test.go`](https://github.com/gythialy/g60870/blob/main/iec/fuzz_test.go) (ASDUs; a frame it accepts
   must re-encode and decode again to the same type and object count),
-  `FuzzParse` in [`apci/frame_test.go`](../../apci/frame_test.go) (any APCI octets; an
+  `FuzzParse` in [`apci/frame_test.go`](https://github.com/gythialy/g60870/blob/main/apci/frame_test.go) (any APCI octets; an
   accepted frame must re-encode to exactly the bytes it came from) and
-  `FuzzReadFrame` in [`ft12/fuzz_test.go`](../../ft12/fuzz_test.go) (FT1.2 octets, same
+  `FuzzReadFrame` in [`ft12/fuzz_test.go`](https://github.com/gythialy/g60870/blob/main/ft12/fuzz_test.go) (FT1.2 octets, same
   re-encode rule). `make fuzz` runs whatever `go test -list '^Fuzz'` finds, so a target
   added to a package is picked up without a change here.
 - **Invariants** are asserted directly: one active plane, no value published before

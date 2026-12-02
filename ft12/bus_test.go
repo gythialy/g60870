@@ -388,10 +388,13 @@ func TestBusLinkReset(t *testing.T) {
 		t.Fatalf("link reset carried FCB/FCV: %v", pf[0].Ctrl)
 	}
 
+	// The secondary answers on its own goroutine, so wait for the frame instead
+	// of snapshotting the tap the instant Start returns: on a slow runner the
+	// reply has not landed yet and the test failed a correct exchange.
+	waitFor(t, time.Second, "the secondary to answer the reset", func() bool {
+		return len(h.sTap.framesWrote()) > 0
+	})
 	sf := h.sTap.framesWrote()
-	if len(sf) == 0 {
-		t.Fatal("secondary did not answer the reset")
-	}
 	if sf[0].Kind != KindSingle {
 		t.Fatalf("first secondary frame = %+v, want the E5H acknowledgement", sf[0])
 	}

@@ -1,0 +1,493 @@
+/* Brand tokens. The landing sections and the theme chrome read the same values. */
+:root {
+  --g-ink: #0a1224;
+  --g-ink-2: #0d1b33;
+  --g-deep: #07101f;
+  --g-panel: #0f1d33;
+  --g-line-dark: #1e2c46;
+  --g-line-dark-2: #2a3a58;
+  --g-on-dark: #e8eef9;
+  --g-muted-dark: #a9b8d0;
+  --g-dim-dark: #7e90ae;
+  --g-cyan: #22d3ee;
+  --g-blue: #3b82f6;
+  --g-green: #34d399;
+  --g-bg: #f7f9fc;
+  --g-surface: #ffffff;
+  --g-line: #e3e9f2;
+  --g-text: #101b2d;
+  --g-muted: #5a6b8a;
+  --g-teal-ink: #0e7490;
+  --g-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, monospace;
+}
+
+[data-md-color-scheme="default"] {
+  --md-primary-fg-color: var(--g-ink);
+  --md-primary-bg-color: var(--g-on-dark);
+  --md-accent-fg-color: #0891b2;
+}
+
+[data-md-color-scheme="slate"] {
+  --md-primary-fg-color: var(--g-ink);
+  --md-primary-bg-color: var(--g-on-dark);
+  --md-accent-fg-color: var(--g-cyan);
+  --md-default-bg-color: #0b1424;
+  --g-bg: #0b1424;
+  --g-surface: #111d31;
+  --g-line: #1e2c46;
+  --g-text: #e8eef9;
+  --g-muted: #93a5c2;
+  --g-teal-ink: #5eead4;
+}
+
+/* The landing page owns the viewport: no side column, no content padding, so a
+   section's background reaches both edges. The docs pages keep Material's grid. */
+body:has(.g-hero) .md-main__inner.md-grid {
+  margin: 0;
+  max-width: none;
+}
+
+body:has(.g-hero) .md-content {
+  max-width: none;
+}
+
+body:has(.g-hero) .md-content__inner {
+  margin: 0;
+  padding: 0;
+}
+
+.md-typeset .g-wrap {
+  max-width: 72rem;
+  margin: 0 auto;
+  padding: 0 1.25rem;
+}
+
+/* ---------------------------------------------------------------- hero */
+.md-typeset .g-hero {
+  background:
+    radial-gradient(56rem 24rem at 78% 8%, rgba(34, 211, 238, 0.16), rgba(10, 18, 36, 0) 70%),
+    linear-gradient(135deg, #0a1224 0%, #0d1b33 55%, #07101f 100%);
+  color: var(--g-on-dark);
+  padding: 3.5rem 0 4rem;
+}
+
+.md-typeset .g-hero-grid {
+  display: grid;
+  grid-template-columns: 1.05fr 0.95fr;
+  gap: 3rem;
+  align-items: center;
+}
+
+.md-typeset .g-eyebrow {
+  margin: 0 0 1rem;
+  font-size: 0.72rem;
+  font-weight: 600;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--g-cyan);
+}
+
+.md-typeset .g-h1 {
+  margin: 0 0 1.1rem;
+  font-size: clamp(1.9rem, 3.6vw, 3rem);
+  line-height: 1.07;
+  letter-spacing: -0.03em;
+  font-weight: 700;
+  color: var(--g-on-dark);
+}
+
+.md-typeset .g-grad {
+  background: linear-gradient(90deg, var(--g-cyan), var(--g-blue));
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+.md-typeset .g-lede {
+  margin: 0 0 1.6rem;
+  max-width: 34rem;
+  font-size: 1.02rem;
+  line-height: 1.6;
+  color: var(--g-muted-dark);
+}
+
+.md-typeset .g-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  margin-bottom: 1.5rem;
+  flex-wrap: wrap;
+}
+
+.md-typeset .g-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.72rem 1.35rem;
+  border-radius: 10px;
+  border: 1px solid var(--g-line-dark-2);
+  color: var(--g-on-dark);
+  font-size: 0.875rem;
+  font-weight: 500;
+  text-decoration: none;
+}
+
+.md-typeset .g-btn:hover {
+  border-color: var(--g-cyan);
+  color: var(--g-cyan);
+}
+
+.g-btn-primary,
+.md-typeset .g-btn-primary:hover {
+  background: linear-gradient(90deg, var(--g-cyan), var(--g-blue));
+  border-color: transparent;
+  color: #04121f;
+  font-weight: 600;
+}
+
+.md-typeset .g-btn-primary:hover {
+  filter: brightness(1.06);
+  color: #04121f;
+}
+
+.md-typeset .g-chips {
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+  flex-wrap: wrap;
+}
+
+.md-typeset .g-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  padding: 0.3rem 0.7rem;
+  border: 1px solid var(--g-line-dark);
+  border-radius: 999px;
+  font-size: 0.75rem;
+  color: var(--g-muted-dark);
+  text-decoration: none;
+}
+
+.md-typeset a.g-chip:hover {
+  border-color: var(--g-cyan);
+  color: var(--g-cyan);
+}
+
+.md-typeset .g-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--g-green);
+}
+
+/* ----------------------------------------------------------- frame card */
+.md-typeset .g-frame {
+  border: 1px solid var(--g-line-dark);
+  border-radius: 18px;
+  background: linear-gradient(180deg, #0c1729, #0a1224);
+  box-shadow: 0 30px 60px rgba(3, 8, 18, 0.55);
+  overflow: hidden;
+}
+
+.md-typeset .g-frame-bar {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.75rem 1rem;
+  border-bottom: 1px solid #17223a;
+  background: #0b1424;
+}
+
+.md-typeset .g-frame-bar i {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--g-line-dark-2);
+}
+
+.md-typeset .g-frame-bar span {
+  margin-left: 0.5rem;
+  font-family: var(--g-mono);
+  font-size: 0.7rem;
+  color: var(--g-dim-dark);
+}
+
+.md-typeset .g-rows {
+  padding: 1.1rem 1.1rem 0.35rem;
+  font-family: var(--g-mono);
+  font-size: 0.8rem;
+  line-height: 1.95;
+  color: #c9d6ea;
+}
+
+.md-typeset .g-row {
+  display: grid;
+  grid-template-columns: 6.2rem 7.4rem minmax(0, 1fr);
+  gap: 0.6rem;
+}
+
+.g-row em,
+.md-typeset .g-row b {
+  white-space: nowrap;
+}
+
+.md-typeset .g-row em {
+  font-style: normal;
+  color: #5c6e8e;
+  text-align: right;
+}
+
+.md-typeset .g-row b {
+  font-weight: 500;
+  color: var(--g-muted-dark);
+}
+
+.md-typeset .g-row .g-l-start {
+  color: var(--g-cyan);
+}
+
+.md-typeset .g-row .g-apci {
+  color: var(--g-blue);
+}
+
+.md-typeset .g-row .g-qoi {
+  color: var(--g-green);
+}
+
+.md-typeset .g-row s {
+  text-decoration: none;
+  color: #5c6e8e;
+}
+
+.md-typeset .g-frame-note {
+  display: flex;
+  gap: 0.6rem;
+  align-items: flex-start;
+  margin: 0.6rem 1.1rem 1.1rem;
+  padding: 0.75rem 0.85rem;
+  border-radius: 12px;
+  background: var(--g-panel);
+  border: 1px solid #1b2a44;
+  font-size: 0.78rem;
+  line-height: 1.55;
+  color: var(--g-muted-dark);
+}
+
+.md-typeset .g-frame-note svg {
+  flex: 0 0 auto;
+  margin-top: 2px;
+  stroke: var(--g-green);
+}
+
+/* ------------------------------------------------------------ sections */
+.md-typeset .g-features {
+  background: var(--g-bg);
+  padding: 4.5rem 0 2.5rem;
+}
+
+.md-typeset .g-kicker {
+  margin: 0 0 0.6rem;
+  font-size: 0.72rem;
+  font-weight: 600;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--g-teal-ink);
+}
+
+.md-typeset .g-h2 {
+  margin: 0 0 0.5rem;
+  font-size: clamp(1.5rem, 2.6vw, 2rem);
+  letter-spacing: -0.02em;
+  font-weight: 700;
+  color: var(--g-text);
+}
+
+.md-typeset .g-sub {
+  margin: 0 0 2.5rem;
+  max-width: 40rem;
+  font-size: 0.95rem;
+  line-height: 1.65;
+  color: var(--g-muted);
+}
+
+.md-typeset .g-cards {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 1.1rem;
+}
+
+.md-typeset .g-card {
+  border: 1px solid var(--g-line);
+  border-radius: 14px;
+  background: var(--g-surface);
+  padding: 1.35rem;
+}
+
+.md-typeset .g-card-icon {
+  width: 34px;
+  height: 34px;
+  border-radius: 9px;
+  background: rgba(34, 211, 238, 0.14);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin-bottom: 0.85rem;
+}
+
+.md-typeset .g-card-icon svg {
+  stroke: var(--g-teal-ink);
+}
+
+.md-typeset .g-card h3 {
+  margin: 0 0 0.45rem;
+  font-size: 1rem;
+  font-weight: 600;
+  color: var(--g-text);
+}
+
+.md-typeset .g-card p {
+  margin: 0;
+  font-size: 0.875rem;
+  line-height: 1.6;
+  color: var(--g-muted);
+}
+
+/* --------------------------------------------------------- quick start */
+.md-typeset .g-start {
+  background: var(--g-bg);
+  padding: 2.5rem 0 4.5rem;
+}
+
+.md-typeset .g-start-grid {
+  display: grid;
+  grid-template-columns: 0.9fr 1.1fr;
+  gap: 2.5rem;
+  align-items: start;
+}
+
+.md-typeset .g-code {
+  /* A grid item defaults to min-width:auto, and the code block's long lines
+     would then push the whole page wider than the viewport. */
+  min-width: 0;
+  border: 1px solid var(--g-line);
+  border-radius: 14px;
+  background: var(--g-ink);
+  overflow: hidden;
+}
+
+.md-typeset .g-code-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0.7rem 1rem;
+  border-bottom: 1px solid #17223a;
+  font-family: var(--g-mono);
+  font-size: 0.72rem;
+  color: var(--g-dim-dark);
+}
+
+.md-typeset .g-code pre {
+  margin: 0;
+  max-width: 100%;
+  padding: 1.1rem 1rem;
+  font-family: var(--g-mono);
+  font-size: 0.78rem;
+  line-height: 1.75;
+  color: #c9d6ea;
+  overflow-x: auto;
+}
+
+/* --------------------------------------------------------------- docs */
+.md-typeset .g-docs {
+  background: var(--g-surface);
+  border-top: 1px solid var(--g-line);
+  padding: 4rem 0 4.5rem;
+}
+
+.md-typeset .g-links {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 1rem;
+}
+
+.md-typeset .g-link {
+  display: block;
+  border: 1px solid var(--g-line);
+  border-radius: 14px;
+  padding: 1.25rem;
+  background: var(--g-bg);
+  text-decoration: none;
+}
+
+.md-typeset .g-link:hover {
+  border-color: var(--g-cyan);
+}
+
+.md-typeset .g-link h3 {
+  margin: 0 0 0.35rem;
+  font-size: 0.94rem;
+  font-weight: 600;
+  color: var(--g-text);
+}
+
+.md-typeset .g-link p {
+  margin: 0;
+  font-size: 0.85rem;
+  line-height: 1.6;
+  color: var(--g-muted);
+}
+
+/* ------------------------------------------------------------- narrow */
+@media screen and (max-width: 76.1875em) {
+  .md-typeset .g-hero-grid,
+  .md-typeset .g-start-grid {
+    grid-template-columns: 1fr;
+    gap: 2rem;
+  }
+
+  .md-typeset .g-cards,
+  .md-typeset .g-links {
+    grid-template-columns: repeat(2, 1fr);
+  }
+}
+
+@media screen and (max-width: 44.9375em) {
+  .md-typeset .g-hero {
+    padding: 2.25rem 0 2.5rem;
+  }
+
+  /* Material raises the root font to 20 px, so 1.55rem is about 31 px: the
+     protocol name is one long token and must not push the page wider. */
+  .md-typeset .g-h1 {
+    font-size: 1.55rem;
+    line-height: 1.18;
+  }
+
+  .md-typeset .g-lede {
+    font-size: 0.95rem;
+  }
+
+  .md-typeset .g-cards,
+  .md-typeset .g-links {
+    grid-template-columns: 1fr;
+  }
+
+  /* Two columns on a phone: the byte, then the label, with the note under it.
+     Three columns leave the note too narrow to break at its spaces. */
+  .md-typeset .g-row {
+    grid-template-columns: 5rem minmax(0, 1fr);
+    gap: 0.1rem 0.5rem;
+    padding-bottom: 0.3rem;
+    font-size: 0.65rem;
+  }
+
+  .md-typeset .g-row s {
+    grid-column: 2;
+  }
+}
+
+/* Chinese sets a longer line at the same size; give the hero headline room. */
+html[lang^="zh"] .md-typeset .g-h1 {
+  font-size: clamp(1.75rem, 2.9vw, 2.5rem);
+}
