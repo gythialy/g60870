@@ -14,13 +14,33 @@ type ASDU struct {
 
 const maxObjects = 127
 
-// Encode serialises the ASDU into a fresh buffer.
-func (a *ASDU) Encode(fl FieldLengths) ([]byte, error) {
-	return a.AppendTo(make([]byte, 0, 255), fl)
+// EncodeOptions carries the wire choices implementations disagree about. The
+// zero value is the standard form.
+type EncodeOptions struct {
+	// SystemIOA writes an information object address in front of a system or
+	// parameter element. IEC 60870-5-101 defines none, and lib60870 sends none;
+	// go-iecp5 writes one for every type and its decoder requires it, so a peer
+	// built on it cannot read the standard form (issue #85).
+	SystemIOA bool
 }
 
-// AppendTo serialises into dst, reusing its capacity.
+// Encode serialises the ASDU into a fresh buffer in the standard form.
+func (a *ASDU) Encode(fl FieldLengths) ([]byte, error) {
+	return a.EncodeWith(fl, EncodeOptions{})
+}
+
+// EncodeWith serialises the ASDU into a fresh buffer.
+func (a *ASDU) EncodeWith(fl FieldLengths, opts EncodeOptions) ([]byte, error) {
+	return a.AppendToWith(make([]byte, 0, 255), fl, opts)
+}
+
+// AppendTo serialises into dst, reusing its capacity, in the standard form.
 func (a *ASDU) AppendTo(dst []byte, fl FieldLengths) ([]byte, error) {
+	return a.AppendToWith(dst, fl, EncodeOptions{})
+}
+
+// AppendToWith serialises into dst, reusing its capacity.
+func (a *ASDU) AppendToWith(dst []byte, fl FieldLengths, opts EncodeOptions) ([]byte, error) {
 	if err := fl.Validate(); err != nil {
 		return nil, err
 	}
@@ -73,8 +93,9 @@ func (a *ASDU) AppendTo(dst []byte, fl FieldLengths) ([]byte, error) {
 	}
 
 	// An addrless type has no information object address on the wire: the
-	// element follows the header directly.
-	addrless := a.Type.addrless()
+	// element follows the header directly, unless the peer needs the legacy
+	// address a go-iecp5 stack writes.
+	addrless := a.Type.addrless() && !opts.SystemIOA
 	if a.SQ && n > 0 {
 		writeIOA(e, a.Objects[0].Addr(), fl.IOA)
 	}

@@ -15,6 +15,7 @@ import (
 type OutstationOptions struct {
 	CA            uint16
 	Fields        iec.FieldLengths
+	Encode        iec.EncodeOptions
 	Profile       profile.Profile
 	QueueSize     int
 	FeedSize      int
@@ -55,6 +56,7 @@ func NewOutstation(l link.Conn, opts OutstationOptions) (*Outstation, error) {
 	st, err := station.NewOutstation(l, station.OutstationOptions{
 		CA:            opts.CA,
 		Fields:        opts.Fields,
+		Encode:        opts.Encode,
 		Profile:       opts.Profile,
 		QueueSize:     opts.QueueSize,
 		FeedSize:      opts.FeedSize,

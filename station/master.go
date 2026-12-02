@@ -85,6 +85,10 @@ type MasterOptions struct {
 	CA uint16
 	// Fields fixes the ASDU header widths. Zero resolves from Profile.
 	Fields iec.FieldLengths
+	// Encode picks the wire choices this master makes. Zero is the standard
+	// form: no information object address on a system element. A peer built on
+	// go-iecp5 needs EncodeOptions.SystemIOA.
+	Encode iec.EncodeOptions
 	// Profile supplies defaults for the field widths and timers. Zero means
 	// profile.IEC104.
 	Profile profile.Profile
@@ -407,7 +411,7 @@ func (m *Master) ready(a *iec.ASDU) error {
 	if err := fieldsFit(a, m.opts.Fields); err != nil {
 		return err
 	}
-	if _, err := a.Encode(m.opts.Fields); err != nil {
+	if _, err := a.EncodeWith(m.opts.Fields, m.opts.Encode); err != nil {
 		return fmt.Errorf("%w: %v", ErrFieldMismatch, err)
 	}
 	return nil
@@ -511,7 +515,7 @@ func (m *Master) exchange(ctx context.Context, a *iec.ASDU, w *waiter) error {
 
 // request encodes and sends one ASDU as class 1 data.
 func (m *Master) request(ctx context.Context, a *iec.ASDU) error {
-	pdu, err := a.Encode(m.opts.Fields)
+	pdu, err := a.EncodeWith(m.opts.Fields, m.opts.Encode)
 	if err != nil {
 		return err
 	}

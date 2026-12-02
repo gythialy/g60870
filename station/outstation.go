@@ -22,6 +22,10 @@ type OutstationOptions struct {
 	CA uint16
 	// Fields fixes the ASDU header widths. Zero resolves from Profile.
 	Fields iec.FieldLengths
+	// Encode picks the wire choices this station makes. Zero is the standard
+	// form: no information object address on a system element. A peer built on
+	// go-iecp5 needs EncodeOptions.SystemIOA.
+	Encode iec.EncodeOptions
 	// Profile supplies defaults for the field widths. Zero means
 	// profile.IEC104.
 	Profile profile.Profile
@@ -479,7 +483,7 @@ func (o *Outstation) send(ctx context.Context, f Frame) {
 			f.Release()
 		}
 	}()
-	pdu, err := f.ASDU.Encode(o.opts.Fields)
+	pdu, err := f.ASDU.EncodeWith(o.opts.Fields, o.opts.Encode)
 	if err != nil {
 		o.sendErr.Add(1)
 		return

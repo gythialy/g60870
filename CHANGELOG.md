@@ -8,6 +8,15 @@ is in [`docs/design/performance-baseline.md`](docs/design/performance-baseline.m
 
 ## Unreleased
 
+### Added
+
+- `iec`: `EncodeOptions`, `ASDU.EncodeWith` and `ASDU.AppendToWith`, plus
+  `station.MasterOptions.Encode` and `OutstationOptions.Encode`. A system or
+  parameter element carries no information object address, and lib60870 sends
+  none; go-iecp5 writes one for every type and its decoder requires it. The
+  standard form stays the default, and `EncodeOptions.SystemIOA` emits the form a
+  go-iecp5 peer can read (issue #85).
+
 ### Fixed
 
 - `iec`: the parameter types `P_ME_NA_1`/`NB`/`NC` carry the value first and the
