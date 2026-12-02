@@ -25,15 +25,17 @@ func decodeSystem(d *Decoder, t TypeID, addr uint32, ar *Arena) (Object, error) 
 	case CTSTA1:
 		seq := d.U16()
 		return ar.putTestWithTime(TestWithTime{IOA: addr, Seq: seq, T: decodeCP56(d)}), nil
+	// A parameter element is the value first and the qualifier last (§7.3.5),
+	// which is what lib60870 and go-iecp5 write.
 	case PMENA1:
-		q := d.U8()
-		return ar.putParameter(Parameter{IOA: addr, Kind: KindNormalized, N: int16(d.U16()), Qual: q}), nil
+		n := int16(d.U16())
+		return ar.putParameter(Parameter{IOA: addr, Kind: KindNormalized, N: n, Qual: d.U8()}), nil
 	case PMENB1:
-		q := d.U8()
-		return ar.putParameter(Parameter{IOA: addr, Kind: KindScaled, S: int16(d.U16()), Qual: q}), nil
+		s := int16(d.U16())
+		return ar.putParameter(Parameter{IOA: addr, Kind: KindScaled, S: s, Qual: d.U8()}), nil
 	case PMENC1:
-		q := d.U8()
-		return ar.putParameter(Parameter{IOA: addr, Kind: KindFloat, F: decodeFloat32(d), Qual: q}), nil
+		f := decodeFloat32(d)
+		return ar.putParameter(Parameter{IOA: addr, Kind: KindFloat, F: f, Qual: d.U8()}), nil
 	case PACNA1:
 		return ar.putParameterActivation(ParameterActivation{IOA: addr, QPA: d.U8()}), nil
 	}
@@ -101,7 +103,6 @@ func encodeSystem(e *Encoder, t TypeID, o Object) error {
 		if !ok {
 			return typeMismatch(t, o)
 		}
-		e.U8(v.Qual)
 		switch t {
 		case PMENA1:
 			e.U16(uint16(v.N))
@@ -110,6 +111,7 @@ func encodeSystem(e *Encoder, t TypeID, o Object) error {
 		default:
 			e.U32(math.Float32bits(v.F))
 		}
+		e.U8(v.Qual)
 	case PACNA1:
 		v, ok := o.(*ParameterActivation)
 		if !ok {

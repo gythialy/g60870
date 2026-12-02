@@ -10,6 +10,11 @@ is in [`docs/design/performance-baseline.md`](docs/design/performance-baseline.m
 
 ### Fixed
 
+- `iec`: the parameter types `P_ME_NA_1`/`NB`/`NC` carry the value first and the
+  qualifier of parameter last (§7.3.5). The library wrote and read the qualifier
+  first, so a lib60870 or go-iecp5 peer saw the value and the qualifier exchanged
+  (issue #90).
+
 - `iec`: the system and parameter types no longer carry an information object
   address. `M_EI_NA_1`, `C_IC_NA_1`, `C_CI_NA_1`, `C_CS_NA_1`, `C_TS_NA_1`,
   `C_RP_NA_1`, `C_CD_NA_1`, `C_TS_TA_1`, `P_ME_NA_1`/`NB`/`NC` and `P_AC_NA_1`
