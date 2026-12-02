@@ -7,7 +7,7 @@ BENCH_BASELINE ?= scripts/bench-baseline.txt
 EXAMPLES ?= ./examples/104-pair ./examples/101-pair ./examples/redundancy ./examples/capture ./examples/sdk-master ./examples/sdk-outstation ./examples/extension-frame
 COMMANDS ?= ./cmd/iec104 ./cmd/replay
 
-.PHONY: all build test test-race vet lint cover-gate bench bench-gate fuzz examples docs clean
+.PHONY: all build test test-race vet lint cover-gate bench bench-gate fuzz examples docs interop clean
 
 all: build test
 
@@ -20,6 +20,11 @@ test:
 test-race:
 	$(GO) test -race -covermode=atomic -coverprofile=$(COVER) ./...
 	@$(GO) tool cover -func=$(COVER) | tail -1
+
+# The cross-stack contract checks on their own. They run in the default suite
+# too; this target is for reading them without the rest of e2e.
+interop:
+	$(GO) test ./e2e -run Interop -v
 
 vet:
 	$(GO) vet ./...

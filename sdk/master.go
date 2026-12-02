@@ -21,6 +21,7 @@ import (
 type MasterOptions struct {
 	CA            uint16
 	Fields        iec.FieldLengths
+	Encode        iec.EncodeOptions
 	Profile       profile.Profile
 	Protocol      station.Protocol
 	Timeout       time.Duration
@@ -140,6 +141,7 @@ func NewMaster(ctx context.Context, addr string, opts MasterOptions) (*Master, e
 	st, err := station.NewMaster(conn, station.MasterOptions{
 		CA:            opts.CA,
 		Fields:        opts.Fields,
+		Encode:        opts.Encode,
 		Profile:       opts.Profile,
 		Protocol:      opts.Protocol,
 		Timeout:       opts.Timeout,

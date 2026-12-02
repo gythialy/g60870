@@ -18,11 +18,26 @@ it publishes its own interop evidence against lib60870-C, j60870 and others.
 | `TestAPCIInteropWithThirdParty` | I, S and all six U functions, octet for octet. |
 | `TestFT12InteropWithThirdParty` | Single-character, fixed and variable FT 1.2 frames. |
 | `Test104AllFramesEndToEnd` | Every standard ASDU through a real 104 session; the peer receives the same octets. |
+| `TestInterop*` (`interop_contract_test.go`) | The frame layout and handshake a peer built elsewhere expects, with literal octets: a controlled station never sends STARTDT act; the types whose information object carries no address are read and written without one, in both the value-only form lib60870 uses and the address-bearing form go-iecp5 writes; `C_RD_NA_1` keeps its address. |
 | `Test101AllFramesEndToEnd` | Every standard ASDU through the PTY FT 1.2 line; the peer receives the same octets. |
 
 The frame list is generated from the same literals as `iec/vectors_test.go`.
 `iec` owns the normative vectors; `e2e/testdata/frames.txt` is the shared copy
 so the link tests can replay them without importing test-only symbols.
+
+## The peers disagree about the system address
+
+A system or parameter information object is the element alone — `C_IC_NA_1` is a
+QOI, `M_EI_NA_1` is a COI — and IEC 60870-5-101 defines no information object
+address for it. lib60870 follows that; go-iecp5 (and the reference Go codec used
+by `interop_test.go`) writes an address for every type and its decoder rejects a
+frame without one.
+
+So decoding accepts both forms, and encoding picks one: the standard form by
+default, the address-bearing form through `iec.EncodeOptions{SystemIOA: true}`.
+`e2e/interop_thirdparty_test.go` drives a go-iecp5 client and server with that
+option; `e2e/interop_contract_test.go` pins the standard form with literal
+octets (#85).
 
 ## Known divergences
 
