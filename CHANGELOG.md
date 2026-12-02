@@ -19,6 +19,10 @@ is in [`docs/design/performance-baseline.md`](docs/design/performance-baseline.m
 
 ### Fixed
 
+- `station`: a counter interrogation collects only its own exchange. A
+  spontaneous `M_IT_NA_1` that arrives while the answer is in flight — a
+  freeze-and-reset emits one — was kept as part of the answer, so a read after
+  the freeze reported the running zero next to the frozen value (issue #93).
 - `iec`: `P_ME_NA_1`/`NB`/`NC`/`P_AC_NA_1` keep their information object address
   (issue #89). They were swept into the addrless set with the system types, which
   left a station unable to tell one parameter from another.

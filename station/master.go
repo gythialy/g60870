@@ -337,11 +337,23 @@ func (m *Master) CounterInterrogate(ctx context.Context, qcc uint8) ([]*iec.ASDU
 	return w.all, nil
 }
 
-// isCounterAnswer reports whether a belongs to a counter interrogation: the
-// C_CI confirmation/termination or one of the M_IT_* data types.
+// isCounterAnswer reports whether a belongs to the counter interrogation that is
+// in flight: the C_CI confirmation, termination or refusal, or an M_IT_* whose
+// cause is one of the request-counter ones. A spontaneous counter is a separate
+// event — a freeze and reset emits one while the answer is still coming — and
+// collecting it would put a running value next to the frozen one (issue #93).
 func isCounterAnswer(a *iec.ASDU) bool {
 	switch a.Type {
 	case iec.CCINA1, iec.MITNA1, iec.MITTA1, iec.MITTBB1:
+	default:
+		return false
+	}
+	switch {
+	case a.Cause.Reason == iec.COTActivationConfirm, a.Cause.Reason == iec.COTActivationTerminated:
+		return true
+	case a.Cause.Reason >= iec.COTRequestCounter && a.Cause.Reason <= iec.COTRequestCounter+15:
+		return true
+	case isRefusal(a.Cause.Reason):
 		return true
 	}
 	return false
