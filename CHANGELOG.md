@@ -6,16 +6,24 @@ section for the release that contains it. Design rationale for the behaviour bel
 in [`docs/design/architecture.md`](docs/design/architecture.md); measured performance
 is in [`docs/design/performance-baseline.md`](docs/design/performance-baseline.md).
 
-## Unreleased
+## v0.2.1 — 2026-12-02
+
+Interoperability release. A third-party peer disagrees with this library in three
+places, and all three are fixed: a controlled station no longer starts STARTDT, the
+system types no longer carry an address they do not have, and a parameter carries its
+value before its qualifier. Decoding accepts both spellings of the system address, so a
+station talks to lib60870 and to go-iecp5; `EncodeOptions.SystemIOA` picks the one the
+peer needs. The e2e suite now drives a real go-iecp5 client and server, in both
+directions.
 
 ### Added
 
 - `iec`: `EncodeOptions`, `ASDU.EncodeWith` and `ASDU.AppendToWith`, plus
-  `station.MasterOptions.Encode` and `OutstationOptions.Encode`. A system or
-  parameter element carries no information object address, and lib60870 sends
-  none; go-iecp5 writes one for every type and its decoder requires it. The
-  standard form stays the default, and `EncodeOptions.SystemIOA` emits the form a
-  go-iecp5 peer can read (issue #85).
+  `station.MasterOptions.Encode` and `OutstationOptions.Encode`. A system element
+  carries no information object address and lib60870 sends none; go-iecp5 writes
+  one for every type and its decoder requires it. The standard form stays the
+  default, and `EncodeOptions.SystemIOA` emits the form a go-iecp5 peer can read
+  (issue #85).
 
 ### Fixed
 
@@ -30,15 +38,13 @@ is in [`docs/design/performance-baseline.md`](docs/design/performance-baseline.m
   qualifier of parameter last (§7.3.5). The library wrote and read the qualifier
   first, so a lib60870 or go-iecp5 peer saw the value and the qualifier exchanged
   (issue #90).
-
-- `iec`: the system and parameter types no longer carry an information object
-  address. `M_EI_NA_1`, `C_IC_NA_1`, `C_CI_NA_1`, `C_CS_NA_1`, `C_TS_NA_1`,
-  `C_RP_NA_1`, `C_CD_NA_1`, `C_TS_TA_1`, `P_ME_NA_1`/`NB`/`NC` and `P_AC_NA_1`
-  define no address, so an ASDU of those types was three octets too long and a
-  conforming peer's frame (lib60870's interrogation termination) was dropped.
-  Encoding emits the standard form; decoding accepts both it and the
-  address-bearing form go-iecp5 still writes. `C_RD_NA_1` keeps its address,
-  which names the object to read (issue #85).
+- `iec`: the system types no longer carry an information object address.
+  `M_EI_NA_1`, `C_IC_NA_1`, `C_CI_NA_1`, `C_CS_NA_1`, `C_TS_NA_1`, `C_RP_NA_1`,
+  `C_CD_NA_1` and `C_TS_TA_1` define none, so an ASDU of those types was three
+  octets too long and a conforming peer's frame (lib60870's interrogation
+  termination) was dropped. Encoding emits the standard form; decoding accepts
+  both it and the address-bearing form go-iecp5 still writes. `C_RD_NA_1` and the
+  parameter types keep their address, which names the object (issue #85).
 - `apci`, `station`: a controlled station no longer sends STARTDT act. IEC
   60870-5-104 §5.5 makes STARTDT the controlling station's job, and a conforming
   master ignores an act it did not ask for, so the link went quiet and the master

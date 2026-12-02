@@ -14,7 +14,7 @@
 > There is no usable release yet. The API will change without notice, and nothing here
 > should be connected to a production SCADA system.
 >
-> **Status:** pre-release; v0.2.0 is the latest tag — what is in it, what changed and what
+> **Status:** pre-release; v0.2.1 is the latest tag — what is in it, what changed and what
 > is still missing is listed in [CHANGELOG.md](CHANGELOG.md).
 
 A pure-Go implementation of the IEC 60870-5-101 and IEC 60870-5-104 telecontrol
